@@ -1,5 +1,4 @@
 # From — root protective rules (when repo is installed above public_html)
-Options -Indexes
 <IfModule mod_authz_core.c>
     Require all denied
 </IfModule>

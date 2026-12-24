@@ -1,22 +1,10 @@
 # =====================================================================
 # From — cPanel public/.htaccess
-# PENTING: blok PHP INI diletakkan PALING ATAS, sebelum aturan PHP INI
-# bawaan cPanel / EasyApache dan sebelum RewriteRule.
-# Dibungkus mod_php.c agar aman bila cPanel memakai PHP-FPM (diabaikan).
+# Sengaja TIDAK memakai php_flag/php_value maupun "Options"/"DirectoryIndex":
+# pada cPanel PHP-FPM / FastCGI / LSAPI atau AllowOverride yang ketat,
+# direktif tersebut memicu Apache 500 Internal Server Error.
+# Pengaturan PHP dipindah ke public/.user.ini (didukung cPanel).
 # =====================================================================
-<IfModule mod_php.c>
-    php_flag    display_errors         Off
-    php_flag    log_errors             On
-    php_value   error_reporting        E_ALL & ~E_DEPRECATED & ~E_STRICT
-    php_value   upload_max_filesize    2M
-    php_value   post_max_size          2M
-    php_value   max_execution_time     30
-    php_value   memory_limit           128M
-    php_value   session.auto_start     0
-</IfModule>
-
-Options -Indexes -MultiViews
-DirectoryIndex index.php
 
 <IfModule mod_headers.c>
     Header always set X-Content-Type-Options "nosniff"

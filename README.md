@@ -76,9 +76,22 @@ from/
    Jika host menyediakan `php-cli` di path lain, sesuaikan. Runner memakai `flock` sehingga aman bila cron tumpang tindih.
 7. Buka `https://domain-anda/register` untuk membuat akun pertama.
 
-### Catatan `.htaccess` di cPanel
+### Catatan `.htaccess` & `.user.ini` di cPanel
 
-Aturan PHP INI (`php_flag`, `php_value`) diletakkan **di bagian paling atas** `public/.htaccess` sebelum `RewriteEngine` dan sebelum aturan bawaan cPanel/Apache, agar tidak tertimpa konfigurasi PHP bawaan hosting. Jika cPanel memakai PHP-FPM (tidak mengizinkan `php_flag`), nilai aman diabaikan oleh Apache dan aplikasi tetap berjalan; pengaturan sensitif (timeout, memory) juga dijaga lewat `ini_set()` di bootstrap.
+`public/.htaccess` **sengaja tidak memakai** `php_flag`/`php_value`, `Options`, maupun `DirectoryIndex`: pada cPanel dengan PHP-FPM/FastCGI/LSAPI atau `AllowOverride` yang ketat, direktif tersebut sering memicu **Apache 500 Internal Server Error**. Pengaturan PHP diletakkan di `public/.user.ini` (didukung cPanel untuk PHP-FPM/FastCGI/LSAPI/CGI), sedangkan pengaturan penting (`session.cookie_secure`, `display_errors`, dll.) juga diterapkan lewat `ini_set()` di `src/Bootstrap.php`. File `.user.ini` tidak bisa diakses langsung lewat web karena aturan `<FilesMatch>` di `public/.htaccess`.
+
+### Troubleshooting 500 Internal Server Error
+
+1. **Lihat error log dulu** (paling cepat): cPanel → **Metrics → Errors**, atau SSH:
+   ```bash
+   tail -50 /home/USER/logs/domain-anda.com/error_log
+   tail -50 /usr/local/apache/logs/error_log     # bila perlu akses root/VPS
+   tail -30 /home/USER/from/storage/logs/from-$(date -u +%F).log
+   ```
+2. Jika log menyebut `php_flag not allowed here`, `Options not allowed here`, atau `DirectoryIndex not allowed here`: pastikan `public/.htaccess` sudah versi terbaru (tanpa direktif tersebut) dan gunakan `public/.user.ini`.
+3. Jika log menyebut `Uncaught Error`/`Fatal error`: cek versi PHP (min. 7.3, disarankan 8.1–8.3), ekstensi wajib (`pdo_mysql`, `openssl`, `curl`, `mbstring`, `json`, `zip`, `dom`, `filter`), serta sintaks `config/config.php` (`php -l config/config.php`).
+4. Jika `SQLSTATE[HY000] [1045]` / `Unknown database`: kredensial `db_*` di `config/config.php` atau `database.sql` belum di-import.
+5. Pastikan **Document Root** domain mengarah ke folder `public/` (bukan root repo yang `.htaccess`-nya `Require all denied` → 403), dan `config/config.php` sudah ada (bukan hanya `config.sample.php`).
 
 ---
 

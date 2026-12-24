@@ -24,7 +24,7 @@ Checkpoint pengerjaan per fase. Setiap akhir fase diperbarui dengan status `[x]`
 
 **Perubahan skema:** `database.sql` — 12 tabel wajib + `sessions`, `password_resets`, `rate_limits`, `share_links`, `api_keys`, `team_members`, `alert_deliveries`, `cron_state`. Kolom tambahan `raw_events.http_status` untuk 404/traffic hygiene; `sites.self_exclude_token` untuk self-exclusion; `usage_monthly.grace_until` & `grace_notified_at`; `subscriptions.last_downgrade_at`.
 
-**Catatan cPanel:** Aturan `php_flag`/`php_value` dibungkus `<IfModule mod_php.c>` di baris teratas `public/.htaccess` (diabaikan aman pada PHP-FPM); folder sensitif di luar document root dengan `.htaccess Deny from all`; seluruh state di DB / satu file lock `storage/cron.lock`; backup 1 file `.sql.gz` per hari dengan rotasi 7 hari (hemat inode).
+**Catatan cPanel:** Pengaturan PHP dipindah ke `public/.user.ini` agar tidak memicu Apache 500 pada PHP-FPM/FastCGI/LSAPI; `public/.htaccess` tidak memakai `php_flag`/`php_value`/`Options`/`DirectoryIndex`; folder sensitif di luar document root dengan `.htaccess Deny from all`; seluruh state di DB / satu file lock `storage/cron.lock`; backup 1 file `.sql.gz` per hari dengan rotasi 7 hari (hemat inode).
 
 ---
 
@@ -113,6 +113,7 @@ Checkpoint pengerjaan per fase. Setiap akhir fase diperbarui dengan status `[x]`
 10. **Webhook alert diperketat:** wajib HTTPS selain melewati SSRF guard; `amount` webhook dibatasi; `Billing::applyPlan` membersihkan status grace saat upgrade.
 11. **Alur pilih domain pasca-downgrade:** formulir pemilihan kini menampilkan semua domain (aktif & diarsipkan) sehingga pengguna dapat menukar domain mana yang dipertahankan.
 12. **Konsistensi sesi:** `Session::bindUser` memakai upsert agar baris sesi ada segera setelah `session_regenerate_id(true)`.
+13. **Kompatibilitas cPanel 500 (hotfix deployment):** `php_flag`/`php_value`, `Options`, dan `DirectoryIndex` di seluruh `.htaccess` dihapus karena memicu Apache 500 pada handler PHP-FPM/FastCGI/LSAPI atau `AllowOverride` ketat; pengaturan PHP dipindahkan ke `public/.user.ini` (dilindungi `<FilesMatch>`), ditambah panduan troubleshooting 500 di `README.md`.
 
 ### Verifikasi
 - `php -l` (PHP 8.5) pada seluruh 54 file PHP: **0 error**.
