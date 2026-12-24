@@ -1,0 +1,87 @@
+<?php
+/**
+ * Definisi paket langganan From.
+ * Satu sumber kebenaran untuk kuota, retensi, fitur, dan jadwal cron.
+ */
+declare(strict_types=1);
+
+return [
+    'free' => [
+        'code'            => 'free',
+        'name'            => 'Free',
+        'price'           => 0,
+        'max_sites'       => 1,
+        'monthly_pv'      => 10000,
+        'retention_days'  => 14,
+        'raw_retention'   => 7,
+        'features'        => ['core_metrics', 'realtime'],
+        'dimensions'      => ['path', 'country', 'device', 'utm_source'],
+        'share_links'     => 0,
+        'export_csv'      => false,
+        'export_xlsx'     => false,
+        'custom_events'   => false,
+        'read_api'        => false,
+        'team'            => false,
+        'custom_cname'    => false,
+        'digest'          => 'none',
+        'seo_audit'       => 'manual_daily',   // 1x/hari manual
+        'security_audit'  => 'manual_daily',
+        'uptime_interval' => 0,                // tanpa auto alert
+        'uptime_alerts'   => false,
+        'ssl_alerts'      => false,
+        'webhook_alerts'  => false,
+        'watermark'       => false,
+    ],
+    'starter' => [
+        'code'            => 'starter',
+        'name'            => 'Starter',
+        'price'           => 25000,
+        'max_sites'       => 5,
+        'monthly_pv'      => 150000,
+        'retention_days'  => 180,
+        'raw_retention'   => 14,
+        'features'        => ['core_metrics', 'realtime', 'referrer', 'os', 'browser', 'utm'],
+        'dimensions'      => ['path', 'referrer', 'country', 'device', 'os', 'browser', 'utm_source', 'utm_medium', 'utm_campaign'],
+        'share_links'     => 1,
+        'export_csv'      => true,
+        'export_xlsx'     => false,
+        'custom_events'   => false,
+        'read_api'        => false,
+        'team'            => false,
+        'custom_cname'    => false,
+        'digest'          => 'weekly',
+        'seo_audit'       => 'weekly',
+        'security_audit'  => 'weekly',
+        'uptime_interval' => 15,               // menit
+        'uptime_alerts'   => true,
+        'ssl_alerts'      => false,
+        'webhook_alerts'  => false,
+        'watermark'       => true,
+    ],
+    'premium' => [
+        'code'            => 'premium',
+        'name'            => 'Premium',
+        'price'           => 100000,
+        'max_sites'       => 25,
+        'monthly_pv'      => 1000000,
+        'retention_days'  => 730,
+        'raw_retention'   => 30,
+        'features'        => ['core_metrics', 'realtime', 'referrer', 'os', 'browser', 'utm', 'city', 'custom_events', 'read_api', 'team', 'custom_cname', 'ssl_alerts', 'webhook'],
+        'dimensions'      => ['path', 'referrer', 'country', 'city', 'device', 'os', 'browser', 'utm_source', 'utm_medium', 'utm_campaign', 'event'],
+        'share_links'     => 25,
+        'export_csv'      => true,
+        'export_xlsx'     => true,
+        'custom_events'   => true,
+        'read_api'        => true,
+        'team'            => true,
+        'custom_cname'    => true,
+        'digest'          => 'daily',          // harian + mingguan
+        'seo_audit'       => 'daily',
+        'security_audit'  => 'daily',
+        'uptime_interval' => 5,
+        'uptime_alerts'   => true,
+        'ssl_alerts'      => true,
+        'webhook_alerts'  => true,
+        'watermark'       => true,
+    ],
+];

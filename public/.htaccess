@@ -1,0 +1,52 @@
+# =====================================================================
+# From — cPanel public/.htaccess
+# PENTING: blok PHP INI diletakkan PALING ATAS, sebelum aturan PHP INI
+# bawaan cPanel / EasyApache dan sebelum RewriteRule.
+# Dibungkus mod_php.c agar aman bila cPanel memakai PHP-FPM (diabaikan).
+# =====================================================================
+<IfModule mod_php.c>
+    php_flag    display_errors         Off
+    php_flag    log_errors             On
+    php_value   error_reporting        E_ALL & ~E_DEPRECATED & ~E_STRICT
+    php_value   upload_max_filesize    2M
+    php_value   post_max_size          2M
+    php_value   max_execution_time     30
+    php_value   memory_limit           128M
+    php_value   session.auto_start     0
+</IfModule>
+
+Options -Indexes -MultiViews
+DirectoryIndex index.php
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "DENY"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "geolocation=(), microphone=(), camera=()"
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+    Header unset X-Powered-By
+</IfModule>
+
+<FilesMatch "\.(sql|md|log|lock|gz|zip|bak|old|ini|env|sh)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteBase /
+
+    # Blok akses langsung ke folder sensitif bila berada di bawah document root
+    RewriteRule ^(config|src|views|cron|storage|scripts|templates|database\.sql|progress\.md)(/|$) - [F,L,NC]
+
+    # File statis & endpoint API tetap diakses langsung
+    RewriteCond %{REQUEST_FILENAME} -f
+    RewriteRule ^ - [L]
+
+    # Semua rute lain -> front controller
+    RewriteRule ^ index.php [L]
+</IfModule>
