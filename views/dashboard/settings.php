@@ -1,4 +1,5 @@
 <?php
+use From\Database;
 /** @var array $user */
 $logs = Database::all('SELECT * FROM audit_logs WHERE user_id = ? ORDER BY created_at DESC LIMIT 40', [(int) $user['id']]);
 $keys = Database::all('SELECT id, name, last_used_at, created_at FROM api_keys WHERE user_id = ? AND revoked_at IS NULL ORDER BY created_at DESC', [(int) $user['id']]);

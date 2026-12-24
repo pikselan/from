@@ -92,6 +92,8 @@ from/
 3. Jika log menyebut `Uncaught Error`/`Fatal error`: cek versi PHP (min. 7.3, disarankan 8.1–8.3), ekstensi wajib (`pdo_mysql`, `openssl`, `curl`, `mbstring`, `json`, `zip`, `dom`, `filter`), serta sintaks `config/config.php` (`php -l config/config.php`).
 4. Jika `SQLSTATE[HY000] [1045]` / `Unknown database`: kredensial `db_*` di `config/config.php` atau `database.sql` belum di-import.
 5. Pastikan **Document Root** domain mengarah ke folder `public/` (bukan root repo yang `.htaccess`-nya `Require all denied` → 403), dan `config/config.php` sudah ada (bukan hanya `config.sample.php`).
+6. Jika log menyebut `Class "Session" not found` atau `Class "Sites" not found`: versi lama belum memiliki `use From\...;` pada `public/index.php` dan `views/` — ambil commit terbaru.
+7. `PHP Deprecated: Return type of From\Session::gc(...)` pada PHP 8.1+ sudah ditekan dengan `#[\ReturnTypeWillChange]` (tetap kompatibel PHP 7.3+).
 
 ---
 

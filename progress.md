@@ -114,6 +114,8 @@ Checkpoint pengerjaan per fase. Setiap akhir fase diperbarui dengan status `[x]`
 11. **Alur pilih domain pasca-downgrade:** formulir pemilihan kini menampilkan semua domain (aktif & diarsipkan) sehingga pengguna dapat menukar domain mana yang dipertahankan.
 12. **Konsistensi sesi:** `Session::bindUser` memakai upsert agar baris sesi ada segera setelah `session_regenerate_id(true)`.
 13. **Kompatibilitas cPanel 500 (hotfix deployment):** `php_flag`/`php_value`, `Options`, dan `DirectoryIndex` di seluruh `.htaccess` dihapus karena memicu Apache 500 pada handler PHP-FPM/FastCGI/LSAPI atau `AllowOverride` ketat; pengaturan PHP dipindahkan ke `public/.user.ini` (dilindungi `<FilesMatch>`), ditambah panduan troubleshooting 500 di `README.md`.
+14. **KRITIS — Fatal `Class "Session" not found` (runtime PHP 8.x):** `public/index.php` dan 9 file view memanggil class `From\*` tanpa import namespace. Ditambahkan `use From\...;` pada seluruh file global-namespace; diaudit dengan parser AST (54 file, **0 referensi class tak terselesaikan**) dan diuji eksekusi entry point.
+15. **Deprecation PHP 8.1+ `SessionHandlerInterface::gc`:** ditambahkan `#[\ReturnTypeWillChange]` (komentar `#` aman di PHP 7.3) dan `gc()` kini mengembalikan jumlah baris terhapus (`int`), terverifikasi pada PHP 8.5 tanpa notice.
 
 ### Verifikasi
 - `php -l` (PHP 8.5) pada seluruh 54 file PHP: **0 error**.

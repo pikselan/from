@@ -11,16 +11,19 @@ final class Session implements \SessionHandlerInterface
         return hash('sha256', $id);
     }
 
+    #[\ReturnTypeWillChange]
     public function open($savePath, $sessionName): bool
     {
         return true;
     }
 
+    #[\ReturnTypeWillChange]
     public function close(): bool
     {
         return true;
     }
 
+    #[\ReturnTypeWillChange]
     public function read($id): string
     {
         $row = Database::one('SELECT payload_json FROM sessions WHERE id = ? AND expires_at > ?', [
@@ -29,6 +32,7 @@ final class Session implements \SessionHandlerInterface
         return $row ? (string) ($row['payload_json'] ?? '') : '';
     }
 
+    #[\ReturnTypeWillChange]
     public function write($id, $data): bool
     {
         $days = max(1, (int) from_config()['session_days']);
@@ -42,18 +46,22 @@ final class Session implements \SessionHandlerInterface
         return true;
     }
 
+    #[\ReturnTypeWillChange]
     public function destroy($id): bool
     {
         Database::q('DELETE FROM sessions WHERE id = ?', [$this->key($id)]);
         return true;
     }
 
-    public function gc($max_lifetime): bool
+    #[\ReturnTypeWillChange]
+    public function gc($max_lifetime)
     {
-        Database::q('DELETE FROM sessions WHERE expires_at < ?', [Database::now()]);
-        return true;
+        // PHP 7.3: interface tanpa return type; PHP 8.1+: int|false -> kembalikan jumlah baris
+        $st = Database::q('DELETE FROM sessions WHERE expires_at < ?', [Database::now()]);
+        return $st->rowCount();
     }
 
+    #[\ReturnTypeWillChange]
     public function create_sid(): string
     {
         return Security::randomToken(32);

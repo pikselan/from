@@ -3,6 +3,8 @@
  * From — Front Controller (cPanel shared hosting, tanpa framework)
  */
 declare(strict_types=1);
+use From\Security;
+use From\Session;
 
 require_once dirname(__DIR__) . '/src/Bootstrap.php';
 require_once dirname(__DIR__) . '/src/Database.php';

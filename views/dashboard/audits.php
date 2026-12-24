@@ -1,4 +1,7 @@
 <?php
+use From\Analytics;
+use From\Database;
+use From\Sites;
 /** @var array $user */
 $uid = (int) $user['id'];
 $activeSites = array_values(array_filter(Sites::allForUser($uid), function ($s) { return (bool) $s['is_active']; }));

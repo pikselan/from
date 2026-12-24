@@ -1,4 +1,7 @@
 <?php
+use From\Analytics;
+use From\Plans;
+use From\Sites;
 /** @var array $user */
 $uid = (int) $user['id'];
 $allSites = Sites::allForUser($uid);

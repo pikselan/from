@@ -1,4 +1,6 @@
 <?php
+use From\Plans;
+use From\Sites;
 /** @var array $user */
 $plan = $user['plan'];
 $sites = Sites::allForUser((int) $user['id']);

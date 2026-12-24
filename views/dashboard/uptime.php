@@ -1,4 +1,8 @@
 <?php
+use From\Analytics;
+use From\Database;
+use From\Sites;
+use From\Uptime;
 /** @var array $user */
 $uid = (int) $user['id'];
 $plan = $user['plan'];

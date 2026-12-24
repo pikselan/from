@@ -1,4 +1,6 @@
 <?php
+use From\Billing;
+use From\Plans;
 /** @var array $user */
 $plans = Plans::all();
 $sub = Billing::subscription((int) $user['id']);

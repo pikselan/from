@@ -1,6 +1,7 @@
 <?php
 /** @var array $user @var string $title @var string $active @var string $bodyView @var array $vars @var array $flash */
 declare(strict_types=1);
+use From\Sites;
 $plan = $user['plan'];
 $limit = (int) $plan['monthly_pv'];
 $used  = (int) ($user['pv_used'] ?? 0);
