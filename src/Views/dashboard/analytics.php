@@ -15,6 +15,7 @@ use From\Services\SiteService;
 /** @var array<string, mixed> $usage */
 
 $csrfToken = Security::csrfToken();
+$appUrl = rtrim((string) \From\Core\Config::get('app.url', ''), '/');
 $rangeParam = (string) ($_GET['range'] ?? '7d');
 $fromParam = isset($_GET['from']) ? (string) $_GET['from'] : null;
 $toParam = isset($_GET['to']) ? (string) $_GET['to'] : null;
