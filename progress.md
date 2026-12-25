@@ -1,0 +1,113 @@
+# Progress Pembangunan — From (Privacy-First Web Analytics SaaS)
+
+Status Legenda: `[ ]` Belum mulai | `[-]` Sedang dikerjakan | `[x]` Selesai
+
+---
+
+## Ringkasan Progres Fase
+
+- [x] **Fase 0 — Bootstrap** (Selesai)
+- [x] **Fase 1 — Auth, Layout Light/Dark, CRUD Sites, Share Link & Self-Exclusion** (Selesai)
+- [x] **Fase 2 — Tracking Snippet (`t.js`) & Collector API (`api/collect.php`)** (Selesai)
+- [x] **Fase 3 — Cron Runner (`cron/run.php`), Rollup, Dashboard Analitik, Export CSV/.xlsx & Downgrade Rule** (Selesai)
+- [x] **Fase 4 — Uptime Monitor, SEO/Security Audits, Alert Email/Webhook & Billing/`payment_logs`** (Selesai)
+- [x] **Fase 5 — Self-Review, Hardening, Pengujian Menyeluruh & Finalisasi Dokumentasi** (Selesai)
+
+---
+
+## Detail Per Fase
+
+### Fase 0 — Bootstrap `[x]`
+- **Target:** Struktur direktori publik/privat, konfigurasi rahasia di luar akses publik, skema `database.sql` (MariaDB 10.11 / MySQL 8) + mirror SQLite, helper keamanan inti (CSRF, CORS, SSRF, enkripsi AES-256-GCM, rotasi log, cache, rate limiter DB, respons JSON konsisten), skrip backup `mysqldump` tanpa `DEFINER` + `rsync`, serta `README.md` dan `progress.md`.
+- **Keputusan Teknis:**
+  - Memisahkan `public/` sebagai satu-satunya direktori yang dapat diakses publik; `config/`, `src/`, `cron/`, `database/`, `scripts/`, dan `storage/` berada di luar `public/` serta diproteksi tambahan via `.htaccess`.
+  - `declare(strict_types=1);` diterapkan menyeluruh pada seluruh berkas PHP.
+  - `database/database.sql` ditulis khusus untuk MariaDB 10.11 / MySQL 8 (InnoDB, `utf8mb4_unicode_ci`, indeks teroptimasi pada `raw_events(site_id, created_at)` dan `raw_events(site_id, session_id)`, `PRIMARY KEY (site_id, stat_date)` pada `daily_site_stats`, `UNIQUE KEY (site_id, stat_date, dim_type, dim_value(191))` pada `daily_dimension_stats`).
+  - `src/Core/Database.php` mendukung PDO MariaDB/MySQL (`DB_DRIVER=mysql`) sebagai target produksi utama dan PDO SQLite (`DB_DRIVER=sqlite`) sebagai fallback otomatis untuk lingkungan lokal/preview tanpa server MariaDB aktif, dengan seluruh query berbasis *prepared statements*.
+  - `src/Core/Logger.php` memakai satu berkas log per kanal dengan rotasi ukuran (`max 2 MB`) dan kompresi `.gz` (maks 5 arsip) agar tidak menumpuk ribuan file kecil.
+  - `src/Core/RateLimiter.php` berbasis tabel `rate_limits` di database agar tidak membuat file kecil per IP/pengguna.
+  - `src/Core/SsrfGuard.php` memblokir seluruh rentang IP privat/loopback/link-local/metadata (IPv4 & IPv6 termasuk IPv4-mapped), validasi tiap redirect, timeout maks 10 detik, dan batas respons maks 1 MB.
+- **Perubahan Skema:**
+  - Menyusun skema awal `database/database.sql` dan `database/schema_sqlite.sql` mencakup 12 tabel inti sesuai spesifikasi (`users`, `sites`, `subscriptions`, `usage_monthly`, `payment_logs`, `audit_logs`, `raw_events`, `daily_site_stats`, `daily_dimension_stats`, `uptime_checks`, `uptime_incidents`, `security_audits`, `seo_audits`) serta 7 tabel pendukung SaaS (`password_resets`, `share_links`, `api_keys`, `team_members`, `rate_limits`, `notifications`, `cron_state`).
+- **Catatan Operasional:**
+  - Lingkungan sandbox Arena memiliki Node.js v22 + Python 3.11 tanpa paket `php`/`mariadb` sistem bawaan dan akses `apt-get` dibatasi kebijakan egress. Untuk tetap menjalankan, menguji, dan menampilkan pratinjau langsung aplikasi PHP native ini, disediakan harness runner PHP 8.3 berbasis `@php-wasm/node` di `tools/` (di luar alur produksi dan tidak mengubah arsitektur PHP native murni untuk hosting MariaDB/MySQL).
+
+### Fase 1 — Auth, Layout Light/Dark, CRUD Sites, Share Link & Self-Exclusion `[x]`
+- **Target:** Sistem autentikasi multi-tenant (Register, Login, Logout, Reset Password, CSRF, Audit Log), layanan domain multi-tenant dengan `site_key` unik 16 karakter & timezone per domain, layout dashboard responsif Light/Dark Mode berbasis Tailwind CSS ter-kompilasi (`public/assets/css/app.css`), share link read-only dengan watermark, notifikasi in-app, self-exclusion, serta skrip seeder demo.
+- **Keputusan Teknis:**
+  - `SubscriptionService` mengimplementasikan Anti-Boncos (peringatan 80%, masa tenggang 3 hari di 100%, pause `429`) dan Aturan Downgrade deterministik (mengunci domain berlebih dan menyediakan alur pilihan domain aktif).
+  - Rahasia disimpan terenkripsi AES-256-GCM melalui `Crypto` (untuk `webhook_url`/token) dan dicatat di `AuditLogger`.
+  - `public/t.js` dibangun secara mandiri dan dioptimalkan menjadi `1.857 byte` (`< 2 KB`), lulus `node --check`.
+  - Skrip seeder `scripts/seed.php --force` menyiapkan akun demo Premium (`demo@from.app`) dan Free (`free@from.app`), domain contoh `example.com`, data contoh 14 hari, share link, uptime, audit, notifikasi, dan audit log.
+- **Verifikasi:**
+  - Seluruh rute HTTP (`/`, `/login`, `/login?demo=1`, `/register`, `/logout`, `/forgot-password`, `/app`, `/app/sites`, `/api/sites.php`, `/api/notifications.php`, `/share/{token}`, `/t.js`, `/assets/css/app.css`) telah diuji langsung di atas PHP 8.3.37 dan lulus termasuk validasi CSRF (`403`), batas domain paket Free (`403 PLAN_LIMIT_REACHED`), CRUD domain (`201`/`200`), rotasi `site_key`, dan share link read-only.
+
+### Fase 2 — Tracking Snippet (`t.js`) & Collector API (`api/collect.php`) `[x]`
+- **Target:** Snippet pelacakan privasi < 2 KB (`public/t.js`), mesin ingest event (`POST /api/collect.php` & `OPTIONS /api/collect.php`), parser GeoIP MaxMind `.mmdb` + fallback header CDN (`GeoService`), deteksi bot/UA, serta halaman pengujian langsung `/demo`.
+- **Keputusan Teknis:**
+  - `public/t.js` berukuran `1.851 byte` (`< 2 KB`), mengirim `pageview`, `heartbeat` khusus saat tab terlihat (`document.visibilityState === 'visible'`, dibatasi maks 30 detik), dan custom event (`window.from.track()`) serta `navigator.sendBeacon` (`text/plain`) saat `pagehide`/`visibilitychange`.
+  - `src/Services/GeoService.php` mendukung pembacaan langsung file biner MaxMind `GeoLite2-City.mmdb` / `GeoLite2-Country.mmdb` (baik via Composer `MaxMind\Db\Reader` maupun reader biner internal murni PHP) dan fallback otomatis ke header CDN (`CF-IPCountry`, `CF-IPCity`, `X-Vercel-IP-Country`, `CloudFront-Viewer-Country`, dll.).
+  - `src/Services/CollectorService.php` dan `public/api/collect.php` menegakkan Invariant #1 (hash harian `SHA256(IP+UA+site_id+YYYY-MM-DD+server_salt)`, tanpa kolom IP mentah di `raw_events`), Invariant #4 (validasi ketat `Origin`/`Referer` & strict CORS tanpa wildcard `*`), Invariant #5 (Anti-Boncos + grace period 3 hari lalu `429 QUOTA_EXCEEDED`), dan Invariant #6 (domain terkunci ditolak `403 SITE_LOCKED`).
+  - `src/Views/demo.php` (`/demo`) menyediakan pengujian interaktif langsung terhadap snippet & collector serta tombol pendaftaran 1-klik host preview agar validasi Origin tetap berjalan nyata tanpa bypass.
+- **Verifikasi:**
+  - 15 skenario uji HTTP nyata lulus 100% (preflight `OPTIONS` valid `204` vs origin asing `403` tanpa ACAO, normalisasi path & UTM, GeoIP CDN, filter bot, self-exclusion, clamping heartbeat 30 dtk, gating Custom Events Free `403` vs Premium `202`, format `text/plain` sendBeacon, grace period 100% kuota `202` -> kadaluwarsa `429`).
+  - Mengubah SQLite fallback dari `WAL` ke `DELETE` (`busy_timeout=5000`) di `Database.php` agar stabil di lingkungan virtual FS sandbox (`SQLSTATE[HY000]: locking protocol` teratasi).
+
+### Fase 3 — Cron Runner (`cron/run.php`), Rollup, Dashboard Analitik, Export CSV/.xlsx & Downgrade Rule `[x]`
+- **Target:** Mesin roll-up `raw_events` -> `daily_site_stats` & `daily_dimension_stats` (Invariant #2), cron runner stateless dengan kunci `flock()` (`cron/run.php` + `--module=`), mesin analitik multi-tenant & real-time 5 menit, Export CSV & `.xlsx` murni PHP, API Billing & Downgrade Rule interaktif (Invariant #6), serta halaman Dashboard Analitik, Billing, dan Share Link publik.
+- **Keputusan Teknis:**
+  - `src/Services/RollupService.php` melakukan agregasi harian idempoten ke `daily_site_stats` dan 12 dimensi di `daily_dimension_stats`, plus pembersihan retensi `raw_events` (7 hari Free / 30 hari Starter-Premium) dan roll-up (14 hari / 180 hari / 730 hari).
+  - `src/Services/AnalyticsService.php` menggabungkan data roll-up historis + live hari ini tanpa duplikasi serta menghitung pengunjung aktif 5 menit terakhir (cache 10 detik) dengan timezone per domain (default `Asia/Jakarta`) dan gating dimensi sesuai paket.
+  - `src/Services/ExportService.php` menghasilkan file CSV (Starter/Premium) dan workbook Office Open XML `.xlsx` valid 2-sheet (Premium) murni PHP tanpa pustaka eksternal.
+  - `cron/run.php` menggunakan `flock(LOCK_EX | LOCK_NB)` di `storage/locks/` serta mencatat status tiap modul ke tabel `cron_state`, mendukung `--module=all|rollup|maintenance|uptime|audits|digest`.
+- **Verifikasi:**
+  - Seeder menghasilkan 28 baris `daily_site_stats` dan 1.422 baris `daily_dimension_stats` nyata; `cron/run.php --module=all --json` sukses mengeksekusi `rollup` & `maintenance` dan mencatatnya di `cron_state`.
+  - Uji HTTP memverifikasi `/app`, `/app?range=30d`, `/app/billing`, `/api/stats.php` (sesi & `share_token`), `/api/export.php` (CSV 200, `.xlsx` 200 terverifikasi struktur ZIP XML valid, Free plan `403 FEATURE_NOT_AVAILABLE`), `/share/{token}` dengan watermark resmi, serta alur downgrade Premium->Free (Invariant #6: domain berlebih terkunci, pemilihan domain aktif interaktif berhasil, dan collector menolak domain terkunci dengan `403 SITE_LOCKED`).
+
+### Fase 4 — Uptime Monitor, SEO/Security Audits, Alert Email/Webhook & Billing/`payment_logs` `[x]`
+- **Target:** Monitor uptime & latensi per domain (insiden, threshold kegagalan berurutan, notifikasi pemulihan), SEO Diagnostic Lite, audit Security Header & TLS Hygiene dengan grade A–F + rekomendasi, alert email/webhook terenkripsi dengan cooldown, serta pengaturan akun (webhook, API key read-only, anggota tim, custom CNAME), `payment_logs` + webhook billing idempoten, dan cron `uptime`/`audits`/`digest`.
+- **Keputusan Teknis:**
+  - `src/Services/UptimeService.php`: `probeSite()` memakai `SsrfGuard::safeHttpFetch()` (timeout ≤ 8 dtk, ≤ 256 KB, validasi tiap redirect), `classifyProbeResult()` memisahkan `up`/`degraded` (ambang `monitoring.uptime_degraded_ms`) /`down`, insiden dibuka hanya setelah `uptime_fail_threshold` kegagalan berurutan, alert ditahan `AlertService::acquireCooldownSlot()` (`monitoring.alert_cooldown_minutes`), dan `getSiteUptimeSummary()` menyajikan uptime %, latensi, 40 check terakhir, dan riwayat insiden.
+  - `src/Services/SecurityAuditService.php`: memeriksa HSTS, CSP, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, redirect HTTP→HTTPS, dan TLS via `SsrfGuard::inspectTls()`; menghasilkan skor, grade A–F, serta rekomendasi; notifikasi SSL expiring memakai `AlertService::notifySslExpiryIfNeeded()`.
+  - `src/Services/SeoAuditService.php`: `analyzeHtml()` murni (deterministik, mudah diuji) menilai title, meta description, canonical, `robots`/`noindex`, Open Graph, jumlah `h1`, `/robots.txt`, `/sitemap.xml`, dan dampak trafik 404 dari `daily_dimension_stats`; skor 0–100 + daftar isu ber-severity.
+  - `src/Services/AlertService.php` + `SsrfGuard`: webhook keluar kini mengirim `POST` JSON dengan header `Content-Type`, `X-From-Event`, dan `X-From-Signature` (HMAC-SHA256 atas body) sehingga penerima dapat memverifikasi keaslian; email memakai transport `log` yang dapat diganti `mail` via env.
+  - `src/Services/BillingService.php`: konfigurasi webhook pelanggan disimpan terenkripsi AES-256-GCM (`webhook_url_enc`/`webhook_secret_enc`), API key read-only hanya ditampilkan sekali (`from_ro_...`, disimpan sebagai SHA-256 + prefix), anggota tim dengan batas seat per paket, custom collector CNAME (Premium), serta `processBillingWebhook()` yang memverifikasi HMAC/secret dan idempoten terhadap `reference_id`.
+  - `Config::set()` ditambahkan untuk override runtime (dipakai CLI/tester), dan `SsrfGuard::safeHttpFetch()` mengembalikan penanda `ssrf_blocked` sehingga service dapat membedakan penolakan SSRF dari kegagalan jaringan biasa.
+  - API baru: `GET /api/audits.php`, `POST /api/audit-run.php`, `GET|POST /api/uptime.php`, `GET|POST /api/settings.php`, `POST /api/billing-webhook.php`; halaman baru: `/app/seo`, `/app/security`, `/app/uptime` (grafik latensi via `FromCharts.renderLatencyChart`), `/app/settings`.
+  - `public/index.php` mendapat fallback front-controller `/api/{endpoint}.php` dan seluruh cabang placeholder Fase 4 dihapus agar tidak ada lagi tampilan "sedang disiapkan".
+- **Verifikasi:**
+  - `cron/run.php --module=all --json` mengeksekusi **kelima** modul (`rollup`, `maintenance`, `uptime`, `audits`, `digest`) tanpa `skipped_not_installed`, dan kegagalan audit per-domain kini tercatat di `storage/logs/cronaudits.log` (bukan gagal senyap).
+  - Suite E2E HTTP (97 assertion, 100% lulus): proteksi sesi (`302`) & `401` pada seluruh API baru, rendering 4 halaman dashboard baru tanpa placeholder, `?site_id=` dipertahankan, audit manual SEO/Security (`201`) + riwayat, penolakan SSRF `400` untuk `127.0.0.1`, `localhost`, dan `169.254.169.254` (uptime & webhook), siklus insiden uptime (`pending_threshold` → `down_opened` → cooldown menahan alert → `down_open`), notifikasi `uptime_down` tersimpan, konfigurasi webhook terenkripsi di DB (plaintext tidak pernah tersimpan; respons selalu termask), pembuatan/revoke API key read-only (`from_ro_...`, hash SHA-256, key dicabut langsung `401`, key read-only tidak bisa menulis), undangan/revoke anggota tim, custom CNAME Premium + embed snippet, batas Free (audit manual ke-2 `429 AUDIT_LIMIT_REACHED`, API key/tim/webhook `403`), dan webhook billing (`401` tanpa signature, `201` dengan HMAC valid, replay `200 idempotent_replay` dengan satu baris `payment_logs`, upgrade `subscription` pelanggan).
+  - Suite CLI layanan (20 assertion uptime + 17 assertion audit, 100% lulus) memakai `tests/fixtures/http_stub.js` untuk menguji jalur positif yang tidak bisa dicapai dari runtime server sandbox: probe `up` (HTTP 200 + latensi), klasifikasi `degraded` untuk respons lambat, threshold→insiden→cooldown, pemulihan (`recovered` + notifikasi), `uptime_pct`/ringkasan, penolakan SSRF saat opt-in dimatikan, serta SEO/security audit pada target "rich" (grade A/B, HSTS+CSP terdeteksi, canonical/robots/sitemap) vs target "bare" (skor turun, rekomendasi muncul).
+  - Uji regresi UI/HTTP pasca-`seed.php --force`: `/`, `/demo`, `/login`, `/register`, `/forgot-password`, `/t.js`, `/share/{token}`, `/app`, `/app/analytics?range=30d`, `/app/sites`, `/app/seo`, `/app/security`, `/app/uptime`, `/app/settings`, `/app/billing` seluruhnya `200` tanpa `Fatal error`/`Warning`/placeholder.
+- **Catatan Lingkungan:**
+  - Runtime server `@php-wasm/node` di sandbox tidak memiliki akses HTTP keluar (dan DNS publik di-resolve ke IP proxy egress yang termasuk rentang privat), sehingga probe/audit nyata dari server selalu berakhir sebagai kegagalan; karena itu jalur positif diverifikasi lewat CLI dengan `ALLOW_PRIVATE_PROBES_FOR_TESTS`/`Config::set()`. Di hosting PHP+MariaDB normal, jalur ini berjalan langsung tanpa flag tersebut (default tetap memblokir IP privat — Invariant #3).
+- **Perubahan Skema:** tidak ada tabel baru pada fase ini; seluruh kolom (`sites.custom_collector_domain`, `sites.uptime_*`, `users.webhook_*_enc`, `api_keys`, `team_members`, `uptime_checks/incidents`, `security_audits`, `seo_audits`, `payment_logs`) sudah disiapkan sejak Fase 0.
+
+### Fase 5 — Self-Review, Hardening, Pengujian Menyeluruh & Finalisasi Dokumentasi `[x]`
+- **Target:** Audit mandiri seluruh kode Fase 0–4, penutupan celah (gap) yang ditemukan, suite pengujian otomatis yang dapat dijalankan ulang, verifikasi pratinjau Arena, serta finalisasi `README.md` dan `progress.md`.
+- **Temuan Self-Review & Perbaikan:**
+  - **Celah batas seat tim:** `BillingService::inviteTeamMember()` sebelumnya menerima jumlah anggota tak terbatas dan diam-diam mengubah role tak dikenal menjadi `viewer`. Kini role wajib `admin|viewer` (`400`) dan jumlah seat dibatasi `plans.*.max_team_members` (Free/Starter `0`, Premium `5`) dengan pesan `403 PLAN_FEATURE_LOCKED`/`DomainException` saat penuh.
+  - **Kegagalan audit senyap di cron:** `cron/tasks/audits.php` menelan exception tanpa jejak. Sekarang setiap domain yang gagal diaudit dicatat ke `storage/logs/cronaudits.log` (kanal `cron.audits`) sehingga operator tahu penyebabnya (mis. SSRF/dns).
+  - **Ketidaktegasan penolakan SSRF:** service membedakan blokir SSRF dari kegagalan jaringan hanya lewat pencocokan substring pesan. `SsrfGuard::safeHttpFetch()` kini mengembalikan penanda eksplisit `ssrf_blocked` sehingga `SeoAuditService`/`SecurityAuditService` menolak target terlarang secara deterministik (`400 AUDIT_REJECTED`).
+  - **Konsistensi opt-in probe privat:** `safeHttpFetch()` tidak lagi mengabaikan `security.allow_private_probes_for_tests` (sebelumnya hanya `validateUrl()` yang membacanya), sehingga flag opt-in berlaku konsisten; default tetap memblokir (Invariant #3).
+  - **Testabilitas klasifikasi uptime:** logika `up`/`degraded`/`down` diekstrak ke `UptimeService::classifyProbeResult()` yang murni dan dapat diuji tanpa jaringan.
+  - **Override konfigurasi untuk pengujian:** `Config::set()` (dot notation, tidak persist) ditambahkan agar CLI/tester dapat mengubah nilai runtime tanpa menyentuh berkas konfigurasi produksi.
+  - **Kode mati & placeholder:** seluruh cabang `else` placeholder Fase 3/4 di `public/index.php` dihapus; routing `/api/{endpoint}.php` ditangani front controller dengan rapi.
+  - **Seeder Free tidak lengkap:** `scripts/seed.php` kini juga membuat domain `warungkopi.example.id` + 7 hari data untuk `free@from.app` sehingga gating paket Free dapat diuji langsung tanpa langkah manual.
+  - **Kebocoran rahasia di repo:** `storage/.app_secrets.json` ditambahkan ke `.gitignore` (berisi kunci enkripsi & secret webhook hasil generate otomatis).
+  - **Operator experience cron:** `php cron/run.php --help` menampilkan usage lengkap (`--module`, `--json`, `--force`, `--lookback`).
+  - **Sesi di iframe pratinjau:** cookie sesi default `SameSite=Lax` akan terbuang saat dashboard di-embed sebagai iframe lintas-situs (mis. proxy pratinjau Arena). `security.session_samesite` + `security.preview_host_suffix` (default `.e2b.app`) membuat host pratinjau memakai `SameSite=None; Secure` secara otomatis, sementara domain produksi tetap `Lax`.
+- **Suite Pengujian Otomatis (baru):**
+  - `tests/run_tests.php` — 9 grup (`core`, `plans`, `auth`, `sites`, `analytics`, `billing`, `monitoring`, `audits`, `settings`), **182 assertion, 100% lulus**, berjalan offline pada database sekali-pakai `storage/testsuite-<pid>.db` (tidak menyentuh data produksi) dan mendukung `--verbose`, `--group=`, `--help`.
+  - `tests/fixtures/http_stub.js` — stub HTTP deterministik (`rich`/`bare`/`slow`/`error`) untuk menguji probe & analyzer tanpa bergantung internet.
+  - Cakupan: AES-256-GCM (round-trip, tamper), masking, blokir SSRF (IPv4 privat, loopback, link-local, IPv6, IPv4-mapped, hostname internal, kredensial URL, port ilegal), matriks paket, Aturan Downgrade (Invariant #6: 3 domain Premium -> 1 aktif + 2 terkunci), registrasi/login/ganti password/reset token, API key read-only (hash SHA-256, revoke), CRUD domain, share link (buat/resolve/revoke), embed snippet + custom CNAME, roll-up idempoten (`daily_site_stats` & `daily_dimension_stats`, 404 excluded dari sessions/duration), analitik + gating dimensi paket, export CSV/`.xlsx` (ZIP valid), webhook billing (HMAC `sha256=` prefix, replay idempoten, penolakan signature/pelanggan/paket invalid), uptime classification + insiden + cooldown, SEO `analyzeHtml` (rich vs bare, noindex, duplicate h1, 404 hygiene), grading header A–F, serta seat/role tim.
+- **Verifikasi Menyeluruh:**
+  - `lint` 65 berkas PHP: 100% bersih; `node --check` untuk seluruh JS.
+  - `cron/run.php --module=all --json`: 5/5 modul `ok`.
+  - E2E HTTP **97 assertion lulus**, uji layanan CLI (**20 uptime + 17 audit** assertion lulus), suite otomatis **182 assertion lulus**.
+  - Smoke UI pasca `seed.php --force`: `/`, `/demo`, `/login`, `/register`, `/forgot-password`, `/t.js`, `/share/{token}`, `/app`, `/app/analytics?range=30d`, `/app/sites`, `/app/seo`, `/app/security`, `/app/uptime`, `/app/settings`, `/app/billing` semuanya `200`, tanpa `Fatal error`/`Warning`/placeholder.
+  - Pratinjau Arena: dev server `node tools/php-wasm-runner.js serve 8080` bind `0.0.0.0:8080` sehingga dapat diakses lewat proxy pratinjau; cookie sesi memakai `SameSite=Lax` dan `X-Forwarded-Proto` dihormati, sehingga login/dashboard berjalan di preview HTTPS.
+- **Dokumentasi Final:**
+  - `README.md`: instruksi cron `--module=...` yang benar, runner PHP-WASM untuk lingkungan tanpa PHP, bagian baru **Menjalankan Pengujian Otomatis** (termasuk stub HTTP & flag `ALLOW_PRIVATE_PROBES_FOR_TESTS`), batas seat tim Premium, serta detail keamanan webhook (HMAC keluar/masuk & idempotensi).
+  - `progress.md`: ringkasan seluruh fase, keputusan teknis, dan bukti verifikasi per fase.

@@ -1,0 +1,11 @@
+# From — Root Apache Protection (Shared Hosting Fallback)
+# If DocumentRoot points to the repo root instead of public/, rewrite traffic into public/
+# while strictly denying HTTP access to config, src, storage, database, cron, scripts, tests.
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(config|src|storage|database|cron|scripts|tests|tools)(/|$) - [F,L]
+    RewriteRule ^(\.env|\.git|progress\.md) - [F,L]
+    RewriteCond %{REQUEST_URI} !^/public/
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>

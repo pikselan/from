@@ -1,1 +1,185 @@
-# from
+# From — Privacy-First Web Analytics, SEO, Security & Uptime SaaS
+
+**From** adalah aplikasi web SaaS multi-tenant *privacy-first web analytics* berbasis tracking snippet ringan (`t.js`, `< 2 KB`) di `<head>` yang menyatukan analitik pengunjung, **SEO Diagnostic Lite**, **Security Header & TLS Hygiene Check**, serta **Uptime & Latency Monitor** dalam satu platform PHP native (PHP 8.1+) + MariaDB 10.11 / MySQL 8 + Tailwind CSS.
+
+---
+
+## Fitur Utama
+
+1. **Tracking Snippet (`t.js`, `< 2 KB`) & Kualitas Data**
+   - Embed sekali di `<head>`: `<script defer data-site-id="SITE_KEY" src="https://domain-from/t.js"></script>`.
+   - Mencatat `pageview`, *active heartbeat* (tiap 25 detik hanya saat tab aktif), custom events (Premium), dan flush `pagehide`/`visibilitychange` via `navigator.sendBeacon`.
+   - Bot filtering (client & server), normalisasi URL (*trailing slash*, *lowercase path*, pembersihan query non-`utm_*`), dan **Self-Exclusion toggle** (`localStorage` + cookie `from_ignore=1`).
+   - **Privasi IP (Invariant #1):** Tidak pernah menyimpan IP mentah secara permanen di tabel analitik; memakai daily rotating hash `SHA256(IP + UserAgent + site_id + YYYY-MM-DD + server_salt)`.
+
+2. **Dashboard Multi-Tenant (Light & Dark Mode)**
+   - Auth lengkap (Register, Login, Logout, Reset Password), proteksi CSRF di seluruh form & mutasi API, enkripsi AES-256-GCM untuk rahasia sensitif (webhook URL/secret), dan Audit Log untuk aksi krusial.
+   - Manajemen domain multi-tenant, `site_key` 16 karakter unik, dan zona waktu per domain (default `Asia/Jakarta`).
+   - Metrik *real-time* (5 menit terakhir), Unique Visitors, Total Pageviews, Bounce Rate, Avg Active Duration, dimensi bertingkat paket (Pages, Countries, Device, Referrers, OS, Browser, UTM, Cities, Custom Events), filter tanggal (`Hari ini`, `7 Hari`, `30 Hari`, `Custom`), export **CSV** (Starter/Premium) & **`.xlsx`** murni PHP (Premium), serta *read-only share link* dengan watermark (Starter/Premium).
+
+3. **Diagnostik & Monitoring Terpadu (SSRF-Protected)**
+   - **SEO Diagnostic Lite:** `<title>`, meta description, canonical, robots/noindex, Open Graph, `<h1>`, `/robots.txt`, `/sitemap.xml`, serta *404/traffic hygiene* dari data kunjungan.
+   - **Security Header & TLS Hygiene:** HSTS, CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, redirect HTTP->HTTPS, masa berlaku SSL/TLS, skor & grade `A–F`, serta rekomendasi perbaikan praktis.
+   - **Uptime & Latency Monitor:** Probe berkala via cron dengan *retry/backoff* ringan, ambang *consecutive failure* sebelum status `DOWN`, riwayat uptime %, insiden, serta alert email/webhook dengan *cooldown* anti-spam.
+
+4. **3 Paket Langganan, Kuota, Grace Period & Billing**
+   - **Free (Rp0/bln):** 1 domain, 10.000 pv/bln, retensi 14 hari, metrik inti + real-time, audit keamanan/SEO manual terbatas (1x/hari), tanpa export/share link/alert uptime otomatis.
+   - **Starter (Rp25.000/bln):** 5 domain, 150.000 pv/bln, retensi 6 bulan, + Referrer/OS/Browser/UTM, export CSV, 1 read-only share link (watermark), digest mingguan, SEO lite mingguan + uptime check berkala + alert email.
+   - **Premium (Rp100.000/bln):** 25 domain, 1.000.000 pv/bln, retensi 2 tahun, + Kota, Custom Events, export CSV & `.xlsx`, read-only API key, multi-user/tim (hingga 5 seat), custom CNAME/proxy support, digest harian/mingguan, audit lebih sering + SSL expiry alert & webhook.
+   - **Anti-Boncos & Grace Period (Invariant #5):** Saat kuota bulanan mencapai 100%, sistem memberikan *grace period* 3 hari (dengan notifikasi dashboard) sebelum mem-pause pencatatan baru (`429`).
+   - **Downgrade Rule (Invariant #6):** Penurunan paket otomatis mengunci/nonaktifkan domain berlebih secara deterministik dan menyediakan alur interaktif pemilihan domain aktif/arsip di dashboard.
+   - **Siklus Billing:** Status `trial`, `active`, `past_due`, `expired`, verifikasi pembayaran manual (`payment_logs`), serta webhook gateway idempoten (`POST /api/billing-webhook.php`).
+
+---
+
+## Struktur Direktori (Konfigurasi di Luar Akses Publik)
+
+```text
+from/
+├── public/                 # Satu-satunya DocumentRoot publik (web-accessible)
+│   ├── index.php           # Front controller & routing web
+│   ├── t.js                # Tracking snippet ringan (< 2 KB)
+│   ├── api/                # REST / AJAX endpoints (collect, stats, audits, uptime, billing, export, dll.)
+│   └── assets/             # CSS (Tailwind lokal light/dark) & JS (vanilla AJAX + SVG chart)
+├── src/                    # Kode inti PHP 8.1+ (di luar public/, strict_types=1)
+│   ├── Core/               # Database (PDO), Security (CSRF/CORS/IP Hash), Crypto (AES-GCM), SsrfGuard, Logger, Cache, RateLimiter
+│   ├── Services/           # Auth, Sites, Tracking, Analytics, Billing, SeoAuditor, SecurityAuditor, UptimeMonitor, Alerts
+│   └── Views/              # Antarmuka Tailwind CSS (Light & Dark Mode)
+├── config/                 # Konfigurasi & rahasia (di luar public/, muat dari env / local.php)
+├── database/               # Skema MariaDB 10.11 / MySQL 8 (database.sql) & mirror SQLite
+├── cron/                   # Cron Runner Tunggal (run.php berbasis flock) + modul tugas terpisah
+├── scripts/                # Skrip backup DB (mysqldump tanpa DEFINER + rsync), restore, dan seed demo
+├── storage/                # Log berotasi+gzip, cache, lock flock, GeoLite2 .mmdb opsional, cadangan DB
+└── tests/                  # Suite pengujian otomatis untuk seluruh invariant & alur bisnis
+```
+
+---
+
+## Persyaratan Sistem
+
+- **PHP 8.1+** (ekstensi: `pdo`, `pdo_mysql` untuk MariaDB/MySQL, `pdo_sqlite` opsional untuk mode lokal/preview, `curl`, `mbstring`, `openssl`, `json`, `zip`).
+- **MariaDB 10.11+ / MySQL 8.0+** (direkomendasikan untuk produksi; mode SQLite 3 didukung otomatis untuk pengembangan/preview tanpa instalasi DB).
+- Web server (Nginx / Apache) dengan `DocumentRoot` diarahkan ke folder `public/`.
+- Cron job sistem (`crontab`) untuk menjalankan `php /path/to/from/cron/run.php` setiap 5 menit.
+
+---
+
+## Instalasi Cepat (Produksi — MariaDB 10.11 / MySQL 8)
+
+1. **Salin konfigurasi & amankan rahasia di luar akses publik:**
+   ```bash
+   cp .env.example .env
+   # Atau simpan rahasia di luar direktori web: ../from-secrets/local.php
+   ```
+2. **Impor skema database:**
+   ```bash
+   mysql -u root -p from_analytics < database/database.sql
+   ```
+3. **Atur DocumentRoot web server ke `public/`:**
+   - Apache sudah dilengkapi `public/.htaccess` serta proteksi direktori privat.
+   - Contoh Nginx:
+     ```nginx
+     root /var/www/from/public;
+     index index.php;
+     location / {
+         try_files $uri $uri/ /index.php?$query_string;
+     }
+     location ~ \.php$ {
+         include fastcgi_params;
+         fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+         fastcgi_pass unix:/run/php/php8.3-fpm.sock;
+     }
+     ```
+4. **Pasang Cron Runner Tunggal (setiap 5 menit):**
+   ```cron
+   */5 * * * * /usr/bin/php /var/www/from/cron/run.php --batch=50 >> /var/www/from/storage/logs/cron.log 2>&1
+   ```
+   Modul tugas juga dapat dipanggil terpisah bila diperlukan (`--json` menghasilkan ringkasan mesin, `--force` mengabaikan `flock`, `--lookback=0` me-roll-up semua tanggal yang tercatat):
+   ```bash
+   php cron/run.php --module=rollup
+   php cron/run.php --module=maintenance
+   php cron/run.php --module=uptime     # probe uptime & insiden (Starter/Premium)
+   php cron/run.php --module=audits     # SEO Diagnostic Lite + Security/TLS audit terjadwal
+   php cron/run.php --module=digest     # digest email harian/mingguan
+   php cron/run.php --module=all --json
+   ```
+5. **Jadwalkan Backup DB + Sinkronisasi rsync:**
+   ```bash
+   # Melalui shell (mysqldump tanpa DEFINER + kompresi gzip + rsync)
+   ./scripts/backup.sh
+   # Atau melalui PHP CLI (otomatis memilih mysqldump / SQLite VACUUM INTO + rsync)
+   php scripts/backup.php
+   ```
+
+---
+
+## Menjalankan Mode Lokal / Preview Cepat (SQLite Otomatis)
+
+Jika `DB_DRIVER=sqlite`, skema `database/schema_sqlite.sql` otomatis diinisialisasi pada permintaan pertama. Untuk mengisi data demo lengkap (akun demo, domain contoh, analitik, audit SEO/Security, uptime, billing):
+
+```bash
+php scripts/seed.php
+```
+
+Kemudian jalankan server lokal PHP bawaan:
+
+```bash
+php -S 0.0.0.0:8080 -t public public/index.php
+```
+
+Buka `http://127.0.0.1:8080` di browser. Kredensial akun demo bawaan:
+- **Email:** `demo@from.app` (Premium, admin) / `free@from.app` (Free)
+- **Password:** `DemoFrom2026!`
+
+### Runner PHP-WASM untuk Lingkungan Tanpa PHP (opsional)
+
+Bila mesin pengembangan tidak menyediakan binary `php` (misalnya sandbox CI minimal), repo ini menyertakan harness tipis berbasis `@php-wasm/node` yang menjalankan kode PHP 8.3 asli yang sama:
+
+```bash
+npm --prefix tools install                    # sekali saja
+node tools/php-wasm-runner.js serve 8080      # server HTTP di 0.0.0.0:8080
+node tools/php-wasm-runner.js cli scripts/seed.php --force
+node tools/php-wasm-runner.js lint src/Core/Security.php
+```
+
+Harness ini hanya alat pengembangan/preview dan tidak dipakai di produksi.
+
+---
+
+## Menjalankan Pengujian Otomatis
+
+Suite pengujian utama berjalan **offline** memakai database SQLite sekali-pakai (`storage/testsuite-<pid>.db`) sehingga tidak pernah menyentuh data produksi:
+
+```bash
+php tests/run_tests.php                 # seluruh suite (>= 180 assertion)
+php tests/run_tests.php --verbose       # tampilkan semua assertion
+php tests/run_tests.php --group=core    # core|plans|auth|sites|analytics|billing|monitoring|audits|settings
+
+# di lingkungan tanpa PHP:
+node tools/php-wasm-runner.js cli tests/run_tests.php
+```
+
+Cakupan: enkripsi AES-256-GCM & masking, blokir SSRF (IPv4/IPv6/metadata/redirect), matriks paket & Aturan Downgrade (Invariant #6), auth/API key read-only, CRUD domain & share link, roll-up + analitik + export CSV/`.xlsx`, idempotensi `payment_logs` & HMAC webhook billing, klasifikasi uptime + cooldown alert, analyzer SEO (`analyzeHtml`) dan grading header keamanan (A–F), serta batas seat tim.
+
+Untuk menguji probe uptime/audit yang butuh target HTTP nyata, sediakan stub deterministik:
+
+```bash
+node tests/fixtures/http_stub.js 18099 rich &   # halaman SEO/header lengkap + /slow + /error
+node tests/fixtures/http_stub.js 18098 bare &   # halaman tanpa sinyal SEO/header
+```
+
+Probe keluar ke IP privat/loopback sengaja diblokir (Invariant #3). Uji jalur positif dapat mengaktifkan opt-in eksplisit lewat `ALLOW_PRIVATE_PROBES_FOR_TESTS=true` di `.env`/`config/local.php` **hanya** pada lingkungan uji — jangan diaktifkan di produksi.
+
+---
+
+## Keamanan & Invariant Keras
+
+- **Privasi IP:** `SHA256(IP + UserAgent + site_id + YYYY-MM-DD + server_salt)` — tidak ada IP mentah di tabel analitik.
+- **Skala DB:** Pemisahan ketat antara `raw_events` (retensi pendek 7–30 hari) dan roll-up `daily_site_stats` / `daily_dimension_stats`.
+- **SSRF & Probe Guard:** Blokir IP privat/loopback/link-local/metadata (IPv4 & IPv6), timeout maks 10 detik, batas ukuran respons maks 1 MB, validasi tiap redirect. Penolakan SSRF ditandai eksplisit (`ssrf_blocked`) dan dapat di-opt-in hanya lewat `ALLOW_PRIVATE_PROBES_FOR_TESTS` untuk lingkungan uji.
+- **Cookie Sesi:** default `SameSite=Lax` + `HttpOnly` (dan `Secure` saat HTTPS). Untuk host pratinjau/embedded iframe (default sufiks `.e2b.app`) cookie otomatis menjadi `SameSite=None; Secure`; dapat diubah lewat `SESSION_SAMESITE` / `PREVIEW_HOST_SUFFIX`.
+- **Webhook Keluar:** `POST` JSON dengan header `X-From-Event` dan `X-From-Signature: sha256=<HMAC-SHA256(body, webhook_secret)>`; URL & secret pelanggan disimpan terenkripsi AES-256-GCM.
+- **Webhook Billing Masuk:** `POST /api/billing-webhook.php` wajib menyertakan `X-From-Signature` (HMAC `BILLING_WEBHOOK_SECRET`) atau `X-From-Webhook-Secret`, dan idempoten terhadap `reference_id` (tidak ada duplikasi `payment_logs`).
+- **Origin & CORS Ketat:** Collector memverifikasi `Origin`/`Referer` terhadap `sites.domain` untuk `site_key` terkait; hanya origin terdaftar yang diizinkan CORS.
+- **Anti-Boncos & Grace Period:** Grace period 3 hari saat kuota 100% tercapai sebelum pause pencatatan baru.
+- **Downgrade Rule:** Penguncian deterministik + alur pemilihan domain arsip yang sesuai batas paket baru.

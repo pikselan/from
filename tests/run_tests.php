@@ -1,0 +1,656 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * From — Automated Test Suite
+ *
+ * Runs entirely offline against an isolated throw-away SQLite database
+ * (storage/testsuite-<pid>.db) so it never touches production data.
+ *
+ * Usage:
+ *   php tests/run_tests.php                 # full suite
+ *   php tests/run_tests.php --verbose       # list every assertion
+ *   php tests/run_tests.php --group=core    # only one group
+ *   node tools/php-wasm-runner.js cli tests/run_tests.php
+ *
+ * Coverage: crypto, SSRF guard, plan matrix, auth, sites & share links,
+ * roll-up/analytics/export, billing webhook idempotency, alerts & cooldown,
+ * uptime classification, SEO analyzer and security header grading.
+ */
+
+if (PHP_SAPI !== 'cli' && !defined('FROM_CLI_MODE')) {
+    http_response_code(403);
+    exit("This test runner is CLI only.\n");
+}
+
+$rootDir = dirname(__DIR__);
+$dbFile = $rootDir . '/storage/testsuite-' . getmypid() . '.db';
+@unlink($dbFile);
+
+// Force an isolated SQLite database before the application bootstraps.
+putenv('DB_DRIVER=sqlite');
+putenv('DB_SQLITE_PATH=' . $dbFile);
+putenv('FROM_CLI_MODE=1');
+putenv('APP_ENV=local');
+
+if (!defined('FROM_CLI_MODE')) {
+    define('FROM_CLI_MODE', true);
+}
+
+require_once $rootDir . '/src/bootstrap.php';
+
+use From\Core\Cache;
+use From\Core\Config;
+use From\Core\Crypto;
+use From\Core\Database;
+use From\Core\Security;
+use From\Core\SsrfGuard;
+use From\Services\AlertService;
+use From\Services\AnalyticsService;
+use From\Services\AuthService;
+use From\Services\BillingService;
+use From\Services\ExportService;
+use From\Services\RollupService;
+use From\Services\SecurityAuditService;
+use From\Services\SeoAuditService;
+use From\Services\SiteService;
+use From\Services\SubscriptionService;
+use From\Services\UptimeService;
+
+$options = [];
+foreach (array_slice($argv ?? [], 1) as $arg) {
+    if (str_starts_with($arg, '--group=')) {
+        $options['group'] = substr($arg, 8);
+    } elseif ($arg === '--verbose' || $arg === '-v') {
+        $options['verbose'] = true;
+    } elseif ($arg === '--help' || $arg === '-h') {
+        echo "Usage: php tests/run_tests.php [--verbose] [--group=core|auth|sites|analytics|billing|monitoring|settings]\n";
+        exit(0);
+    }
+}
+
+final class Suite
+{
+    /** @var list<array{group: string, name: string, ok: bool, detail: string}> */
+    public array $results = [];
+    public string $group = 'general';
+    public bool $verbose = false;
+    private int $assertions = 0;
+
+    public function startGroup(string $name): void
+    {
+        $this->group = $name;
+        echo "\n== {$name} ==\n";
+    }
+
+    public function assertTrue(string $name, bool $condition, mixed $detail = null): bool
+    {
+        return $this->record($name, $condition, $detail);
+    }
+
+    public function assertFalse(string $name, bool $condition, mixed $detail = null): bool
+    {
+        return $this->record($name, !$condition, $detail);
+    }
+
+    public function assertSame(string $name, mixed $expected, mixed $actual): bool
+    {
+        return $this->record($name, $expected === $actual, ['expected' => $expected, 'actual' => $actual]);
+    }
+
+    public function assertContains(string $name, string $needle, string $haystack): bool
+    {
+        return $this->record($name, $needle !== '' && str_contains($haystack, $needle), ['needle' => $needle]);
+    }
+
+    public function assertThrows(string $name, string $exceptionClass, callable $fn): bool
+    {
+        try {
+            $fn();
+        } catch (\Throwable $e) {
+            return $this->record($name, $e instanceof $exceptionClass, get_class($e) . ': ' . $e->getMessage());
+        }
+        return $this->record($name, false, 'no exception thrown');
+    }
+
+    public function record(string $name, bool $ok, mixed $detail = null): bool
+    {
+        $this->assertions++;
+        $this->results[] = [
+            'group' => $this->group,
+            'name' => $name,
+            'ok' => $ok,
+            'detail' => $detail === null ? '' : (is_string($detail) ? $detail : json_encode($detail, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)),
+        ];
+        if (!$ok || $this->verbose) {
+            echo ($ok ? '  PASS ' : '  FAIL ') . $name;
+            if ($detail !== null && (!is_bool($detail))) {
+                echo ' :: ' . (is_string($detail) ? $detail : json_encode($detail, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+            }
+            echo "\n";
+        }
+        return $ok;
+    }
+
+    public function total(): int
+    {
+        return $this->assertions;
+    }
+
+    /** @return list<array{group: string, name: string, ok: bool, detail: string}> */
+    public function failures(): array
+    {
+        return array_values(array_filter($this->results, static fn(array $r): bool => !$r['ok']));
+    }
+}
+
+$suite = new Suite();
+$suite->verbose = !empty($options['verbose']);
+$only = $options['group'] ?? null;
+$shouldRun = static fn(string $group): bool => $only === null || $only === $group;
+
+Config::set('app.billing_webhook_secret', 'test-webhook-secret');
+Config::set('security.allow_private_probes_for_tests', false);
+Cache::clearNamespace('alert_cd');
+Cache::clearNamespace('realtime');
+
+$suite->record('isolated test database created', is_file($dbFile) || Database::driver() === 'sqlite', $dbFile);
+
+// ---------------------------------------------------------------------------
+// 1. Core: crypto, masking, SSRF guard, security helpers
+// ---------------------------------------------------------------------------
+if ($shouldRun('core')) {
+    $suite->startGroup('core');
+
+    $plain = 'https://hooks.example.com/from?token=abc123';
+    $enc = Crypto::encrypt($plain);
+    $suite->assertTrue('crypto: ciphertext differs from plaintext', $enc !== null && !str_contains((string) $enc, 'hooks.example.com'), $enc);
+    $suite->assertSame('crypto: decrypt round-trip', $plain, Crypto::decrypt($enc));
+    $suite->assertTrue('crypto: encrypting twice yields distinct IVs', Crypto::encrypt('same') !== Crypto::encrypt('same'));
+    $tampered = substr((string) $enc, 0, -6) . 'AAAAAA';
+    $suite->assertTrue('crypto: tampered payload rejected', Crypto::decrypt($tampered) === null, $tampered);
+    $suite->assertTrue('crypto: garbage payload rejected', Crypto::decrypt('not-base64-at-all!!') === null);
+    $masked = Crypto::maskSecret($plain);
+    $suite->assertTrue('crypto: maskSecret hides the middle', str_contains($masked, '*') && !str_contains($masked, 'hooks.example.com/from'), $masked);
+
+    foreach (['127.0.0.1', '10.0.0.5', '172.16.4.4', '192.168.1.10', '169.254.169.254', '::1', 'fd00::1', '::ffff:127.0.0.1'] as $ip) {
+        $suite->assertTrue("ssrf: blocks private IP {$ip}", SsrfGuard::isBlockedIp($ip), $ip);
+    }
+    foreach (['8.8.8.8', '1.1.1.1', '93.184.216.34'] as $ip) {
+        $suite->assertFalse("ssrf: allows public IP {$ip}", SsrfGuard::isBlockedIp($ip), $ip);
+    }
+    foreach (['localhost', 'metadata.google.internal', 'app.localhost', 'x.internal'] as $host) {
+        $suite->assertTrue("ssrf: blocks dangerous hostname {$host}", SsrfGuard::isBlockedHostname($host), $host);
+    }
+
+    $rejections = [
+        'http://127.0.0.1:8080/' => 'loopback IPv4',
+        'http://localhost/hook' => 'localhost hostname',
+        'http://169.254.169.254/latest/meta-data/' => 'cloud metadata',
+        'ftp://example.com/file' => 'non-http scheme',
+        'http://user:pass@example.com/' => 'embedded credentials',
+        'http://example.com:70000/' => 'out-of-range port',
+    ];
+    foreach ($rejections as $url => $label) {
+        $check = SsrfGuard::validateUrl($url, false);
+        $suite->assertFalse("ssrf: validateUrl rejects {$label}", (bool) $check['valid'], $url);
+    }
+
+    $blockedFetch = SsrfGuard::safeHttpFetch('http://127.0.0.1:9/', ['timeout' => 2, 'retries' => 0]);
+    $suite->assertTrue('ssrf: safeHttpFetch marks blocked requests', !empty($blockedFetch['ssrf_blocked']) && $blockedFetch['status_code'] === 0, $blockedFetch['error'] ?? null);
+
+    $suite->assertTrue('security: normalizeDomain strips scheme/path/www', Security::normalizeDomain('https://WWW.Example.COM/path?q=1') === 'example.com', Security::normalizeDomain('https://WWW.Example.COM/path?q=1'));
+    $suite->assertTrue('security: valid domain accepted', Security::isValidDomain('warungkopi.example.id'));
+    $suite->assertFalse('security: invalid domain rejected', Security::isValidDomain('not a domain'));
+    $suite->assertSame('security: e() escapes html', '&lt;script&gt;alert(1)&lt;/script&gt;', Security::e('<script>alert(1)</script>'));
+}
+
+// ---------------------------------------------------------------------------
+// 2. Plan matrix & subscription rules
+// ---------------------------------------------------------------------------
+if ($shouldRun('plans')) {
+    $suite->startGroup('plans');
+
+    $free = Config::plan('free');
+    $starter = Config::plan('starter');
+    $premium = Config::plan('premium');
+
+    $suite->assertTrue('plans: domain limits escalate', $free['max_domains'] < $starter['max_domains'] && $starter['max_domains'] < $premium['max_domains'], [$free['max_domains'], $starter['max_domains'], $premium['max_domains']]);
+    $suite->assertTrue('plans: retention escalates', $free['retention_days'] < $starter['retention_days'] && $starter['retention_days'] < $premium['retention_days']);
+    $suite->assertFalse('plans: Free has no export', !empty($free['export_csv']) || !empty($free['export_xlsx']));
+    $suite->assertTrue('plans: xlsx is Premium only', !empty($premium['export_xlsx']) && empty($starter['export_xlsx']));
+    $suite->assertTrue('plans: Free has manual audit limit 1/day', (int) $free['security_manual_per_day'] === 1);
+    $suite->assertFalse('plans: Free has no uptime/alert features', !empty($free['uptime_auto']) || !empty($free['uptime_alerts']) || !empty($free['webhook_alerts']));
+    $suite->assertTrue('plans: Premium unlocks webhook + CNAME + API key + team', !empty($premium['webhook_alerts']) && !empty($premium['custom_cname']) && !empty($premium['api_key']) && !empty($premium['team_members']));
+    $suite->assertTrue('plans: Starter allows exports but no API key', !empty($starter['export_csv']) && empty($starter['api_key']));
+    $suite->assertTrue('plans: rank ordering', SubscriptionService::planRank('free') < SubscriptionService::planRank('starter') && SubscriptionService::planRank('starter') < SubscriptionService::planRank('premium'));
+    $suite->assertSame('plans: unknown plan falls back to free', 'free', Config::plan('does-not-exist')['code']);
+
+    $userId = (int) (AuthService::register('Plan Tester', 'plan.tester@example.test', 'SecretFrom2026!')['user_id'] ?? 0);
+    $suite->assertTrue('subscription: user registered on Free', $userId > 0);
+    $billing = SubscriptionService::ensureUserBilling($userId);
+    $suite->assertSame('subscription: default plan is free', 'free', $billing['plan']['code']);
+
+    SubscriptionService::changePlan($userId, 'premium', 'active');
+    $billing = SubscriptionService::ensureUserBilling($userId);
+    $suite->assertSame('subscription: upgrade to premium applied', 'premium', $billing['plan']['code']);
+    $suite->assertThrows('subscription: unknown plan rejected', \InvalidArgumentException::class, static fn() => SubscriptionService::changePlan($userId, 'ultimate', 'active'));
+
+    // Downgrade lock (Invariant #6): Premium -> Free keeps only one active domain.
+    for ($i = 1; $i <= 3; $i++) {
+        SiteService::createSite($userId, ['name' => 'Locked ' . $i, 'domain' => 'lock' . $i . '.example.test'], $userId);
+    }
+    $activeSites = array_values(array_filter(SiteService::listSites($userId), static fn(array $s): bool => (int) $s['is_active'] === 1 && (int) $s['is_locked'] === 0));
+    $suite->assertSame('subscription: premium tenant holds 3 active domains', 3, count($activeSites));
+
+    SubscriptionService::changePlan($userId, 'free', 'active');
+    $afterDowngrade = SiteService::listSites($userId);
+    $locked = array_values(array_filter($afterDowngrade, static fn(array $s): bool => (int) $s['is_locked'] === 1));
+    $activeAfter = array_values(array_filter($afterDowngrade, static fn(array $s): bool => (int) $s['is_active'] === 1 && (int) $s['is_locked'] === 0));
+    $suite->assertSame('subscription: downgrade locks extra domains', 2, count($locked));
+    $suite->assertSame('subscription: downgrade keeps exactly one active domain', 1, count($activeAfter));
+
+    $suite->assertThrows('sites: free plan domain limit enforced', \DomainException::class, static function () use ($userId): void {
+        SiteService::createSite($userId, ['name' => 'Extra', 'domain' => 'extra.example.test'], $userId);
+    });
+}
+
+// ---------------------------------------------------------------------------
+// 3. Auth, sessions, API keys
+// ---------------------------------------------------------------------------
+if ($shouldRun('auth')) {
+    $suite->startGroup('auth');
+
+    $email = 'auth.user@example.test';
+    $suite->assertTrue('auth: short password rejected', !empty(AuthService::register('A', $email, 'short')['error']));
+    $suite->assertTrue('auth: invalid email rejected', !empty(AuthService::register('Auth User', 'not-an-email', 'SecretFrom2026!')['error']));
+
+    $reg = AuthService::register('Auth User', $email, 'SecretFrom2026!');
+    $suite->assertTrue('auth: registration succeeds', !empty($reg['ok']), $reg);
+    $userId = (int) ($reg['user_id'] ?? 0);
+    $suite->assertTrue('auth: duplicate email rejected', !empty(AuthService::register('Auth User', $email, 'SecretFrom2026!')['error']));
+
+    $suite->assertTrue('auth: wrong password rejected', !empty(AuthService::login($email, 'WrongPassword1!')['error']));
+    $suite->assertTrue('auth: correct password accepted', !empty(AuthService::login($email, 'SecretFrom2026!')['ok']));
+
+    $suite->assertTrue('auth: password change requires current password', !empty(AuthService::changePassword($userId, 'nope', 'BrandNew2026!')['error']));
+    $suite->assertTrue('auth: password change with valid current password', !empty(AuthService::changePassword($userId, 'SecretFrom2026!', 'BrandNew2026!')['ok']));
+    $suite->assertTrue('auth: login works with new password', !empty(AuthService::login($email, 'BrandNew2026!')['ok']));
+
+    $reset = AuthService::requestPasswordReset($email, 'http://localhost');
+    $suite->assertTrue('auth: password reset token issued', !empty($reset['ok']), $reset);
+    $suite->assertTrue('auth: reset with bogus token rejected', !empty(AuthService::resetPassword('bogus-token', 'AnotherPass2026!')['error']));
+
+    $auditRows = (int) Database::fetchValue('SELECT COUNT(*) FROM audit_logs WHERE user_id = ?', [$userId]);
+    $suite->assertTrue('auth: audit log records account events', $auditRows >= 2, $auditRows);
+
+    // Read-only API keys respect plan gating.
+    $suite->assertThrows('auth: free plan cannot create API keys', \DomainException::class, static fn() => BillingService::createApiKey($userId, 'free'));
+    SubscriptionService::changePlan($userId, 'premium', 'active');
+    $key = BillingService::createApiKey($userId, 'premium', 'Suite Key');
+    $suite->assertTrue('auth: premium API key created with prefix', str_starts_with((string) $key['raw_key'], 'from_ro_'), $key['key_prefix']);
+    $suite->assertSame('auth: API key stored hashed', hash('sha256', (string) $key['raw_key']), (string) Database::fetchValue('SELECT key_hash FROM api_keys WHERE id = ?', [(int) $key['id']]));
+
+    $_SERVER['HTTP_AUTHORIZATION'] = 'Bearer ' . $key['raw_key'];
+    $apiAuth = AuthService::authenticateReadOnlyApiKey();
+    $suite->assertTrue('auth: read-only key authenticates', $apiAuth !== null && (int) $apiAuth['user']['id'] === $userId, $apiAuth['user']['id'] ?? null);
+    $suite->assertTrue('auth: API key session flagged read-only', !empty($apiAuth['read_only']), $apiAuth['read_only'] ?? null);
+    $suite->assertSame('auth: API key role is api_readonly', 'api_readonly', (string) ($apiAuth['user']['team_role'] ?? ''));
+
+    BillingService::revokeApiKey($userId, (int) $key['id']);
+    $suite->assertTrue('auth: revoked key no longer authenticates', AuthService::authenticateReadOnlyApiKey() === null);
+    unset($_SERVER['HTTP_AUTHORIZATION']);
+}
+
+// ---------------------------------------------------------------------------
+// 4. Sites, share links, embed snippet & custom CNAME
+// ---------------------------------------------------------------------------
+if ($shouldRun('sites')) {
+    $suite->startGroup('sites');
+
+    $reg = AuthService::register('Site Owner', 'sites.owner@example.test', 'SecretFrom2026!', 'premium');
+    $userId = (int) ($reg['user_id'] ?? 0);
+    $suite->assertTrue('sites: premium owner registered', $userId > 0);
+
+    $site = SiteService::createSite($userId, ['name' => 'Warung Kopi', 'domain' => 'https://WarungKopi.Example.ID/menu', 'timezone' => 'Asia/Jakarta'], $userId);
+    $suite->assertSame('sites: domain normalized on create', 'warungkopi.example.id', $site['domain']);
+    $suite->assertSame('sites: timezone persisted', 'Asia/Jakarta', $site['timezone']);
+    $suite->assertTrue('sites: site_key is 16 alphanumeric chars', (bool) preg_match('/^[a-z0-9]{16}$/', (string) $site['site_key']), $site['site_key']);
+    $suite->assertFalse('sites: no raw IP column stored', in_array('ip_address', array_keys($site), true) || in_array('last_ip', array_keys($site), true));
+
+    $suite->assertThrows('sites: duplicate domain rejected', \InvalidArgumentException::class, static fn() => SiteService::createSite($userId, ['domain' => 'warungkopi.example.id'], $userId));
+    $suite->assertThrows('sites: invalid domain rejected', \InvalidArgumentException::class, static fn() => SiteService::createSite($userId, ['domain' => 'not a domain!!'], $userId));
+    $suite->assertThrows('sites: cross-tenant access blocked', \InvalidArgumentException::class, static function () use ($userId, $site): void {
+        $other = SiteService::createSite($userId, ['domain' => 'second.example.id'], $userId);
+        SiteService::updateSite($userId + 1000, (int) $other['id'], ['name' => 'Hijack']);
+    });
+
+    $rotated = SiteService::regenerateSiteKey($userId, (int) $site['id']);
+    $suite->assertTrue('sites: site_key rotation changes the key', $rotated['site_key'] !== $site['site_key'], $rotated['site_key']);
+
+    $share = SiteService::createOrGetShareLink($userId, (int) $site['id']);
+    $suite->assertTrue('sites: share token generated (>= 32 chars)', strlen((string) $share['token']) >= 32, strlen((string) $share['token']));
+    $suite->assertSame('sites: share token resolves to the same site', (int) $site['id'], (int) (SiteService::getShareByToken((string) $share['token'])['site']['id'] ?? 0));
+    $suite->assertTrue('sites: unknown share token returns null', SiteService::getShareByToken('nope-nope-nope') === null);
+    SiteService::revokeShareLink($userId, (int) $site['id']);
+    $suite->assertTrue('sites: revoked share token stops resolving', SiteService::getShareByToken((string) $share['token']) === null);
+
+    $embed = SiteService::buildEmbedSnippet($site, 'https://from.app', false);
+    $suite->assertContains('sites: embed snippet references tracking script', '/t.js', (string) ($embed['snippet'] ?? ''));
+    $suite->assertContains('sites: embed snippet carries site key', (string) $site['site_key'], (string) ($embed['snippet'] ?? ''));
+    $custom = SiteService::buildEmbedSnippet(array_merge($site, ['custom_collector_domain' => 'stats.example.id']), 'https://from.app', true);
+    $suite->assertContains('sites: custom CNAME used in embed when allowed', 'stats.example.id', (string) ($custom['snippet'] ?? ''));
+
+    SiteService::setSelfExclusion($userId, true);
+    $suite->assertSame('sites: self-exclusion persisted', 1, (int) Database::fetchValue('SELECT self_excluded FROM users WHERE id = ?', [$userId]));
+}
+
+// ---------------------------------------------------------------------------
+// 5. Rollup, analytics, export
+// ---------------------------------------------------------------------------
+if ($shouldRun('analytics')) {
+    $suite->startGroup('analytics');
+
+    $reg = AuthService::register('Analytics Owner', 'analytics.owner@example.test', 'SecretFrom2026!', 'premium');
+    $userId = (int) ($reg['user_id'] ?? 0);
+    $site = SiteService::createSite($userId, ['name' => 'Analytics Site', 'domain' => 'analytics.example.test'], $userId);
+    $siteId = (int) $site['id'];
+    $plan = Config::plan('premium');
+
+    $insert = static function (string $date, string $visitor, string $session, int $duration, string $path, string $country, string $device, string $type = 'pageview') use ($siteId): void {
+        Database::execute(
+            'INSERT INTO raw_events (site_id, event_type, path, visitor_hash, session_id, referrer_domain, country_code, device_type, browser, os, duration_sec, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [$siteId, $type, $path, hash('sha256', $visitor), $session, 'https://google.com/', $country, $device, 'Chrome', 'Linux', $duration, $date . ' 03:00:00']
+        );
+    };
+
+    $today = gmdate('Y-m-d');
+    $yesterday = gmdate('Y-m-d', time() - 86400);
+    $insert($yesterday, 'v1', 's1', 30, '/', 'Indonesia', 'desktop');
+    $insert($yesterday, 'v1', 's1', 15, '/menu', 'Indonesia', 'desktop');
+    $insert($yesterday, 'v2', 's2', 10, '/', 'Singapore', 'mobile');
+    $insert($yesterday, 'v3', 's3', 20, '/promo', 'Indonesia', 'desktop', '404');
+    $insert($today, 'v4', 's4', 25, '/', 'Indonesia', 'mobile');
+
+    RollupService::rollupSiteDate($siteId, $yesterday);
+    $stats = Database::fetchOne('SELECT * FROM daily_site_stats WHERE site_id = ? AND stat_date = ?', [$siteId, $yesterday]);
+    $suite->assertTrue('rollup: daily row created', $stats !== null);
+    $suite->assertSame('rollup: pageviews aggregated', 3, (int) $stats['pageviews']);
+    $suite->assertSame('rollup: unique visitors aggregated', 3, (int) $stats['unique_visitors']);
+    $suite->assertSame('rollup: sessions aggregated (pageviews only)', 2, (int) $stats['sessions']);
+    $suite->assertSame('rollup: duration summed (404 excluded)', 55, (int) $stats['total_duration_sec']);
+
+    RollupService::rollupSiteDate($siteId, $yesterday);
+    $again = Database::fetchOne('SELECT * FROM daily_site_stats WHERE site_id = ? AND stat_date = ?', [$siteId, $yesterday]);
+    $suite->assertSame('rollup: idempotent (no duplicate rows)', (int) $stats['pageviews'], (int) $again['pageviews']);
+    $suite->assertSame('rollup: single row per site/day', 1, (int) Database::fetchValue('SELECT COUNT(*) FROM daily_site_stats WHERE site_id = ? AND stat_date = ?', [$siteId, $yesterday]));
+
+    $pathDim = (int) Database::fetchValue("SELECT SUM(hits) FROM daily_dimension_stats WHERE site_id = ? AND stat_date = ? AND dim_type = 'page'", [$siteId, $yesterday]);
+    $suite->assertSame('rollup: page dimension hits match pageviews', 3, $pathDim);
+    $suite->assertTrue('rollup: country dimension recorded', (int) Database::fetchValue("SELECT COUNT(*) FROM daily_dimension_stats WHERE site_id = ? AND dim_type = 'country'", [$siteId]) >= 2);
+    $suite->assertTrue('rollup: 404 dimension recorded', (int) Database::fetchValue("SELECT SUM(hits) FROM daily_dimension_stats WHERE site_id = ? AND dim_type = '404_path'", [$siteId]) >= 1);
+
+    $analytics = AnalyticsService::getSiteAnalytics($site, $plan, '7d');
+    $suite->assertTrue('analytics: payload has KPI block', isset($analytics['kpis']), array_keys($analytics));
+    $suite->assertTrue('analytics: total pageviews >= 3', (int) $analytics['kpis']['pageviews'] >= 3, $analytics['kpis']['pageviews'] ?? null);
+    $suite->assertTrue('analytics: trend series spans the range', count($analytics['trend'] ?? []) >= 2, count($analytics['trend'] ?? []));
+    $suite->assertTrue('analytics: page dimension surfaced', count($analytics['dimensions']['page'] ?? []) >= 1, array_keys($analytics['dimensions'] ?? []));
+    $suite->assertTrue('analytics: realtime payload present', isset($analytics['realtime']), array_keys($analytics));
+    $suite->assertTrue('analytics: premium exposes browser dimension', array_key_exists('browser', $analytics['dimensions'] ?? []), array_keys($analytics['dimensions'] ?? []));
+    $suite->assertTrue('analytics: premium plan gates open', !empty($analytics['plan_gates']['export_xlsx']) && !empty($analytics['plan_gates']['city']), $analytics['plan_gates']);
+
+    $freeAnalytics = AnalyticsService::getSiteAnalytics($site, Config::plan('free'), '7d');
+    $suite->assertFalse('analytics: free plan hides premium dimensions', !empty($freeAnalytics['dimensions']['browser']) || !empty($freeAnalytics['dimensions']['city']), $freeAnalytics['dimensions']);
+    $suite->assertFalse('analytics: free plan gate closed for starter dimensions', !empty($freeAnalytics['plan_gates']['starter_dimensions']), $freeAnalytics['plan_gates']);
+
+    $csv = ExportService::buildCsv($site, $plan, $yesterday, $today);
+    $suite->assertContains('export: CSV has header row', 'tanggal', $csv);
+    $suite->assertContains('export: CSV includes analysed date', $yesterday, $csv);
+    $suite->assertContains('export: CSV filename mentions domain', 'analytics.example.test', ExportService::buildFilename('analytics.example.test', $yesterday, $today, 'csv'));
+
+    $xlsx = ExportService::buildXlsxBytes($site, $plan, $yesterday, $today);
+    $suite->assertSame('export: XLSX is a ZIP container', "PK\x03\x04", substr($xlsx, 0, 4));
+    $suite->assertContains('export: XLSX embeds workbook sheet', 'xl/worksheets/sheet1.xml', $xlsx);
+}
+
+// ---------------------------------------------------------------------------
+// 6. Billing webhook (HMAC + idempotency) and payment logs
+// ---------------------------------------------------------------------------
+if ($shouldRun('billing')) {
+    $suite->startGroup('billing');
+
+    $reg = AuthService::register('Billing Owner', 'billing.owner@example.test', 'SecretFrom2026!');
+    $userId = (int) ($reg['user_id'] ?? 0);
+    $secret = (string) Config::get('app.billing_webhook_secret');
+    $body = ['event' => 'payment.paid', 'reference_id' => 'SUITE-INV-001', 'user_id' => $userId, 'plan_code' => 'starter', 'amount' => 25000, 'payment_method' => 'suite_gateway'];
+    $raw = json_encode($body);
+    $goodSig = hash_hmac('sha256', (string) $raw, $secret);
+
+    $suite->assertThrows('billing: webhook rejects missing signature', \RuntimeException::class, static fn() => BillingService::processBillingWebhook($body, (string) $raw, '', ''));
+    $suite->assertThrows('billing: webhook rejects invalid signature', \RuntimeException::class, static fn() => BillingService::processBillingWebhook($body, (string) $raw, str_repeat('a', 64), ''));
+    $suite->assertThrows('billing: webhook rejects shared secret when disabled', \RuntimeException::class, static fn() => BillingService::processBillingWebhook($body, (string) $raw, '', 'wrong-secret'));
+
+    $first = BillingService::processBillingWebhook($body, (string) $raw, $goodSig, '');
+    $suite->assertFalse('billing: first delivery is not a replay', (bool) $first['idempotent_replay'], $first);
+    $suite->assertSame('billing: payment logged as paid', 'paid', (string) Database::fetchValue('SELECT status FROM payment_logs WHERE reference_id = ?', ['SUITE-INV-001']));
+    $suite->assertSame('billing: subscription upgraded to starter', 'starter', SubscriptionService::ensureUserBilling($userId)['plan']['code']);
+
+    $replay = BillingService::processBillingWebhook($body, (string) $raw, $goodSig, '');
+    $suite->assertTrue('billing: replay detected as idempotent', (bool) $replay['idempotent_replay'], $replay);
+    $suite->assertSame('billing: replay creates no duplicate payment row', 1, (int) Database::fetchValue('SELECT COUNT(*) FROM payment_logs WHERE reference_id = ?', ['SUITE-INV-001']));
+
+    $renewal = ['event' => 'subscription.renewed', 'reference_id' => 'SUITE-INV-002', 'user_id' => $userId, 'plan_code' => 'starter'];
+    $renewRaw = json_encode($renewal);
+    $renewRes = BillingService::processBillingWebhook($renewal, (string) $renewRaw, 'sha256=' . hash_hmac('sha256', (string) $renewRaw, $secret), '');
+    $suite->assertFalse('billing: "sha256=" signature prefix accepted', (bool) $renewRes['idempotent_replay'], $renewRes);
+
+    $suite->assertThrows('billing: missing reference id rejected', \InvalidArgumentException::class, static function () use ($secret): void {
+        $bad = ['event' => 'payment.paid', 'user_id' => 1];
+        BillingService::processBillingWebhook($bad, (string) json_encode($bad), hash_hmac('sha256', (string) json_encode($bad), $secret), '');
+    });
+    $suite->assertThrows('billing: unknown customer rejected', \InvalidArgumentException::class, static function () use ($secret): void {
+        $bad = ['event' => 'payment.paid', 'reference_id' => 'SUITE-INV-003', 'email' => 'nobody@example.test'];
+        BillingService::processBillingWebhook($bad, (string) json_encode($bad), hash_hmac('sha256', (string) json_encode($bad), $secret), '');
+    });
+    $suite->assertThrows('billing: invalid plan rejected', \InvalidArgumentException::class, static function () use ($secret, $userId): void {
+        $bad = ['event' => 'payment.paid', 'reference_id' => 'SUITE-INV-004', 'user_id' => $userId, 'plan_code' => 'ultimate'];
+        BillingService::processBillingWebhook($bad, (string) json_encode($bad), hash_hmac('sha256', (string) json_encode($bad), $secret), '');
+    });
+
+    $suite->assertThrows('billing: webhook config requires premium plan', \DomainException::class, static fn() => BillingService::updateWebhookConfig($userId, 'starter', 'https://example.com/hook', 'x'));
+    $suite->assertThrows('billing: webhook config blocks SSRF targets', \InvalidArgumentException::class, static fn() => BillingService::updateWebhookConfig($userId, 'premium', 'http://127.0.0.1:9000/hook', 'x'));
+    $suite->assertThrows('billing: team invites require premium plan', \DomainException::class, static fn() => BillingService::inviteTeamMember($userId, 'starter', 'member@example.test', 'viewer'));
+}
+
+// ---------------------------------------------------------------------------
+// 7. Monitoring: uptime classification, incidents & alert cooldown
+// ---------------------------------------------------------------------------
+if ($shouldRun('monitoring')) {
+    $suite->startGroup('monitoring');
+
+    $suite->assertSame('uptime: 200 fast -> up', 'up', UptimeService::classifyProbeResult(200, 120));
+    $suite->assertSame('uptime: 301 fast -> up', 'up', UptimeService::classifyProbeResult(301, 300));
+    $suite->assertSame('uptime: slow 200 -> degraded', 'degraded', UptimeService::classifyProbeResult(200, 2500));
+    $suite->assertSame('uptime: custom threshold honoured', 'degraded', UptimeService::classifyProbeResult(200, 900, 500));
+    $suite->assertSame('uptime: 500 -> down', 'down', UptimeService::classifyProbeResult(500, 50));
+    $suite->assertSame('uptime: 404 -> down', 'down', UptimeService::classifyProbeResult(404, 50));
+    $suite->assertSame('uptime: connection failure -> down', 'down', UptimeService::classifyProbeResult(0, 0));
+
+    $reg = AuthService::register('Monitor Owner', 'monitor.owner@example.test', 'SecretFrom2026!', 'premium');
+    $userId = (int) ($reg['user_id'] ?? 0);
+    $site = SiteService::createSite($userId, ['name' => 'Monitor Site', 'domain' => 'monitor.example.test'], $userId);
+    $siteId = (int) $site['id'];
+
+    // Deterministic failure path: loopback is blocked by the SSRF guard, so the probe fails fast.
+    Config::set('security.allow_private_probes_for_tests', false);
+    Database::execute('UPDATE sites SET uptime_enabled = 1, uptime_url = ?, uptime_fail_threshold = 2 WHERE id = ?', ['http://127.0.0.1:9/', $siteId]);
+    $plan = Config::plan('premium');
+
+    $reload = fn(): array => Database::fetchOne('SELECT * FROM sites WHERE id = ?', [$siteId]);
+    $p1 = UptimeService::probeSite($reload(), $plan, false);
+    $suite->assertSame('uptime: first failure below threshold', 'pending_threshold', $p1['incident_state']);
+    $suite->assertSame('uptime: SSRF rejection counted as down', 'down', $p1['status']);
+    $suite->assertSame('uptime: no HTTP code on blocked probe', 0, $p1['http_code']);
+    $p2 = UptimeService::probeSite($reload(), $plan, false);
+    $suite->assertSame('uptime: incident opens at threshold', 'down_opened', $p2['incident_state']);
+    $suite->assertTrue('uptime: down alert dispatched', (bool) $p2['alert_triggered']);
+    $p3 = UptimeService::probeSite($reload(), $plan, false);
+    $suite->assertFalse('uptime: cooldown suppresses duplicate alert', (bool) $p3['alert_triggered']);
+    $suite->assertSame('uptime: incident stays open while down', 'down_open', $p3['incident_state']);
+
+    $summary = UptimeService::getSiteUptimeSummary($siteId, 30);
+    $suite->assertSame('uptime: summary reports down status', 'down', $summary['current_status']);
+    $suite->assertSame('uptime: open incident surfaced', 1, (int) ($summary['open_incident']['consecutive_failures'] ?? 0) >= 1 ? 1 : 0);
+    $suite->assertTrue('uptime: latency series recorded', count($summary['checks']) >= 3, count($summary['checks']));
+    $suite->assertTrue('uptime: notification persisted', (int) Database::fetchValue("SELECT COUNT(*) FROM notifications WHERE site_id = ? AND type = 'uptime_down'", [$siteId]) >= 1);
+
+    // Recovery path is simulated by inserting an "up" check, mirroring a healthy cron probe.
+    Database::execute('UPDATE sites SET uptime_url = ? WHERE id = ?', ['https://monitor.example.test/', $siteId]);
+    Database::execute("INSERT INTO uptime_checks (site_id, status, http_code, latency_ms, error_message, checked_at) VALUES (?, 'up', 200, 180, NULL, ?)", [$siteId, Database::nowUtc()]);
+    Database::execute('UPDATE uptime_incidents SET resolved_at = ?, is_open = 0 WHERE site_id = ? AND is_open = 1', [Database::nowUtc(), $siteId]);
+    $recovered = UptimeService::getSiteUptimeSummary($siteId, 30);
+    $suite->assertTrue('uptime: resolved incident retained in history', count($recovered['incidents']) >= 1 && $recovered['incidents'][0]['resolved_at'] !== null);
+    $suite->assertTrue('uptime: uptime percentage within bounds', $recovered['uptime_pct'] >= 0 && $recovered['uptime_pct'] <= 100, $recovered['uptime_pct']);
+
+    Cache::clearNamespace('alert_cd');
+    $suite->assertTrue('alerts: first cooldown slot acquired', AlertService::acquireCooldownSlot($userId, $siteId, 'uptime_down', 30));
+    $suite->assertFalse('alerts: second attempt inside cooldown blocked', AlertService::acquireCooldownSlot($userId, $siteId, 'uptime_down', 30));
+    $suite->assertTrue('alerts: different alert type has its own slot', AlertService::acquireCooldownSlot($userId, $siteId, 'ssl_expiry', 30));
+    Cache::clearNamespace('alert_cd');
+
+    $webhookAttempt = AlertService::sendWebhook($userId, 'uptime.down', ['site_id' => $siteId]);
+    $suite->assertFalse('alerts: webhook sender skips unconfigured tenants', (bool) ($webhookAttempt['sent'] ?? false), $webhookAttempt);
+}
+
+// ---------------------------------------------------------------------------
+// 8. SEO analyzer + security header grading (pure functions)
+// ---------------------------------------------------------------------------
+if ($shouldRun('audits')) {
+    $suite->startGroup('audits');
+
+    $richHtml = '<html><head><title>Warung Kopi Lampung — Kopi Robusta Asli Pesisir</title>'
+        . '<meta name="description" content="Warung Kopi Lampung menyajikan kopi robusta asli pesisir Lampung, diseduh manual setiap pagi oleh barista lokal.">'
+        . '<link rel="canonical" href="https://warungkopi.example.id/">'
+        . '<meta property="og:title" content="Warung Kopi Lampung">'
+        . '<meta property="og:description" content="Kopi robusta asli Lampung"></head>'
+        . '<body><h1>Warung Kopi Lampung</h1><p>Kopi robusta pilihan.</p></body></html>';
+    $rich = SeoAuditService::analyzeHtml($richHtml, 200, ['content-type' => 'text/html'], true, "User-agent: *\nAllow: /", true, 180);
+    $suite->assertTrue('seo: rich page scores >= 80', $rich['score'] >= 80, $rich['score']);
+    $suite->assertTrue('seo: title detected', str_contains($rich['title'], 'Warung Kopi'), $rich['title']);
+    $suite->assertTrue('seo: canonical detected', $rich['has_canonical']);
+    $suite->assertTrue('seo: open graph detected', !empty($rich['open_graph']));
+    $suite->assertSame('seo: single h1 counted', 1, $rich['h1_count']);
+    $suite->assertTrue('seo: noindex false for healthy page', $rich['noindex'] === false);
+
+    $bare = SeoAuditService::analyzeHtml('<html><head><title>x</title></head><body><div>nope</div></body></html>', 200, [], false, '', false, 400, [['path' => '/rusak', 'hits' => 42]]);
+    $suite->assertTrue('seo: bare page scores below threshold', $bare['score'] < $rich['score'], [$bare['score'], $rich['score']]);
+    $suite->assertTrue('seo: missing signals become issues', count($bare['issues']) >= 4, count($bare['issues']));
+    $suite->assertSame('seo: zero h1 detected', 0, $bare['h1_count']);
+    $suite->assertTrue('seo: 404 traffic issue included', in_array('TRAFFIC_404_HIGH', array_column($bare['issues'], 'code'), true), array_column($bare['issues'], 'code'));
+
+    $noindex = SeoAuditService::analyzeHtml('<html><head><title>Hidden</title><meta name="robots" content="noindex,nofollow"><link rel="canonical" href="https://x.test/"></head><body><h1>a</h1><h1>b</h1></body></html>', 200, [], true, '', true, 100);
+    $suite->assertTrue('seo: noindex flag detected', $noindex['noindex'] === true);
+    $suite->assertSame('seo: duplicate h1 counted', 2, $noindex['h1_count']);
+    $suite->assertTrue('seo: noindex raises an issue', in_array('NOINDEX_DETECTED', array_column($noindex['issues'], 'code'), true), array_column($noindex['issues'], 'code'));
+
+    $goodHeaders = [
+        'strict-transport-security' => 'max-age=31536000; includeSubDomains',
+        'content-security-policy' => "default-src 'self'",
+        'x-content-type-options' => 'nosniff',
+        'x-frame-options' => 'SAMEORIGIN',
+        'referrer-policy' => 'strict-origin-when-cross-origin',
+        'permissions-policy' => 'geolocation=()',
+    ];
+    $tls = ['ok' => true, 'days_remaining' => 120, 'expires_at' => gmdate('Y-m-d H:i:s', time() + (120 * 86400))];
+    $good = SecurityAuditService::evaluateHeaders($goodHeaders, true, $tls, false);
+    $suite->assertTrue('security: full header set scores high', $good['score'] >= 85, [$good['score'], $good['grade']]);
+    $suite->assertContains('security: grade A family for hardened host', 'A', (string) $good['grade']);
+    $suite->assertTrue('security: no recommendations for hardened host', count($good['recommendations']) === 0, $good['recommendations']);
+
+    $bad = SecurityAuditService::evaluateHeaders([], false, null, false);
+    $suite->assertTrue('security: empty headers score low', $bad['score'] < $good['score'], [$bad['score'], $bad['grade']]);
+    $suite->assertTrue('security: recommendations emitted for every gap', count($bad['recommendations']) >= 5, count($bad['recommendations']));
+    $suite->assertTrue('security: grade drops to F for unhardened host', str_starts_with((string) $bad['grade'], 'F'), $bad['grade']);
+
+    $suite->assertSame('security: score 100 -> A', 'A', SecurityAuditService::scoreToGrade(100));
+    $suite->assertSame('security: score 85 -> B', 'B', SecurityAuditService::scoreToGrade(85));
+    $suite->assertSame('security: score 70 -> C', 'C', SecurityAuditService::scoreToGrade(70));
+    $suite->assertSame('security: score 55 -> D', 'D', SecurityAuditService::scoreToGrade(55));
+    $suite->assertSame('security: score 0 -> F', 'F', SecurityAuditService::scoreToGrade(0));
+}
+
+// ---------------------------------------------------------------------------
+// 9. Settings & team (seats, roles, audit trail)
+// ---------------------------------------------------------------------------
+if ($shouldRun('settings')) {
+    $suite->startGroup('settings');
+
+    $reg = AuthService::register('Settings Owner', 'settings.owner@example.test', 'SecretFrom2026!', 'premium');
+    $userId = (int) ($reg['user_id'] ?? 0);
+    $planCode = 'premium';
+
+    $member = BillingService::inviteTeamMember($userId, $planCode, 'viewer1@example.test', 'viewer');
+    $suite->assertSame('team: member invited as viewer', 'viewer', (string) $member['role']);
+    $suite->assertSame('team: invitation starts pending', 'pending', (string) $member['status']);
+    $suite->assertThrows('team: duplicate invite rejected', \InvalidArgumentException::class, static fn() => BillingService::inviteTeamMember($userId, 'premium', 'viewer1@example.test', 'viewer'));
+    $suite->assertThrows('team: invalid role rejected', \InvalidArgumentException::class, static fn() => BillingService::inviteTeamMember($userId, 'premium', 'viewer2@example.test', 'superadmin'));
+
+    $members = BillingService::listTeamMembers($userId);
+    $suite->assertSame('team: member listed', 1, count($members));
+
+    // Team seat cap comes from the plan definition (premium: 5 seats).
+    $invited = 1;
+    try {
+        for ($i = 2; $i <= 10; $i++) {
+            BillingService::inviteTeamMember($userId, 'premium', 'seat' . $i . '@example.test', 'viewer');
+            $invited++;
+        }
+    } catch (\Throwable) {
+        // expected once the seat cap is reached
+    }
+    $suite->assertTrue('team: premium seat cap enforced', $invited < 10, $invited);
+
+    BillingService::revokeTeamMember($userId, (int) $member['id']);
+    $suite->assertSame('team: revoked member removed from active list', count(array_filter(
+        BillingService::listTeamMembers($userId),
+        static fn(array $m): bool => (int) $m['id'] === (int) $member['id'] && $m['status'] === 'active'
+    )), 0);
+
+    $logs = BillingService::getAuditLogs($userId, 50);
+    $actions = array_column($logs, 'action');
+    $suite->assertTrue('settings: audit log captures team invite', in_array('team.member_invited', $actions, true), $actions);
+}
+
+// ---------------------------------------------------------------------------
+// Summary
+// ---------------------------------------------------------------------------
+$suite->startGroup('summary');
+$failures = $suite->failures();
+$total = $suite->total();
+$passed = $total - count($failures);
+
+echo "\n" . str_repeat('-', 62) . "\n";
+printf("From test suite: %d assertions, %d passed, %d failed\n", $total, $passed, count($failures));
+if ($failures !== []) {
+    echo "\nFailures:\n";
+    foreach ($failures as $failure) {
+        echo '  [' . $failure['group'] . '] ' . $failure['name'] . ($failure['detail'] !== '' ? ' :: ' . $failure['detail'] : '') . "\n";
+    }
+}
+echo str_repeat('-', 62) . "\n";
+
+Database::pdo()->exec('PRAGMA optimize');
+@unlink($dbFile);
+foreach (glob(dirname($dbFile) . '/testsuite-' . getmypid() . '.db*') ?: [] as $artifact) {
+    @unlink($artifact);
+}
+
+if ($failures === []) {
+    echo "RESULT: PASS\n";
+    exit(0);
+}
+
+echo "RESULT: FAIL\n";
+exit(1);

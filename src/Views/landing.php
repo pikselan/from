@@ -1,0 +1,308 @@
+<?php
+
+declare(strict_types=1);
+
+use From\Core\Config;
+use From\Core\Security;
+
+$plans = Config::plans();
+$isLoggedIn = !empty($currentUser);
+?>
+<!DOCTYPE html>
+<html lang="id" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>From — Privacy-First Web Analytics, SEO, Security & Uptime Monitor</title>
+    <meta name="description" content="Platform SaaS analitik web privacy-first dengan snippet < 2KB, SEO diagnostic lite, security header & TLS hygiene, serta uptime monitor dalam satu dashboard.">
+    <script>
+        (function () {
+            try {
+                if (localStorage.getItem('from_theme') === 'dark') document.documentElement.classList.add('dark');
+            } catch (e) {}
+        })();
+    </script>
+    <link rel="stylesheet" href="/assets/css/app.css">
+</head>
+<body class="min-h-full font-sans antialiased">
+    <!-- Top Navigation -->
+    <header class="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur dark:border-slate-800/80 dark:bg-[#0a100f]/85">
+        <div class="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
+            <a href="/" class="flex items-center gap-2.5">
+                <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white font-bold shadow-sm dark:bg-emerald-500 dark:text-slate-950">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M4 19V5h14M4 12h10" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </span>
+                <span class="text-lg font-bold tracking-tight text-slate-900 dark:text-white">From</span>
+                <span class="from-badge bg-emerald-50 text-emerald-700 border border-emerald-200/70 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800">Privacy-First</span>
+            </a>
+            <nav class="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600 dark:text-slate-300">
+                <a href="#fitur" class="hover:text-emerald-600 dark:hover:text-emerald-400">Fitur</a>
+                <a href="#privasi" class="hover:text-emerald-600 dark:hover:text-emerald-400">Privasi</a>
+                <a href="#harga" class="hover:text-emerald-600 dark:hover:text-emerald-400">Harga</a>
+                <a href="/demo" class="hover:text-emerald-600 dark:hover:text-emerald-400">Demo Snippet</a>
+            </nav>
+            <div class="flex items-center gap-2.5">
+                <button id="landingThemeToggle" type="button" class="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800" aria-label="Toggle Tema">
+                    <svg class="h-4 w-4 hidden dark:block" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+                    <svg class="h-4 w-4 block dark:hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
+                </button>
+                <?php if ($isLoggedIn): ?>
+                    <a href="/app" class="from-btn-primary">Buka Dashboard</a>
+                <?php else: ?>
+                    <a href="/login" class="from-btn-secondary">Masuk</a>
+                    <a href="/register" class="from-btn-primary">Mulai Gratis</a>
+                <?php endif; ?>
+            </div>
+        </div>
+    </header>
+
+    <!-- Hero Section -->
+    <section class="relative overflow-hidden border-b border-slate-200/70 dark:border-slate-800/80">
+        <div class="mx-auto grid max-w-6xl gap-12 px-4 py-16 sm:px-6 lg:grid-cols-12 lg:py-24 items-center">
+            <div class="lg:col-span-6 space-y-6">
+                <div class="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
+                    <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
+                    Snippet &lt; 2 KB &middot; Tanpa Cookie &middot; Multi-Tenant SaaS
+                </div>
+                <h1 class="text-4xl font-extrabold tracking-tight text-slate-900 sm:text-5xl dark:text-white leading-[1.1]">
+                    Satu Snippet Ringan untuk <span class="text-emerald-600 dark:text-emerald-400">Analitik, SEO, Keamanan & Uptime</span>
+                </h1>
+                <p class="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed">
+                    <strong>From</strong> menyatukan web analytics privasi-tinggi, SEO Diagnostic Lite, audit Security Header & TLS Hygiene (A–F), serta monitor Uptime & Latency tanpa menyimpan IP mentah pengunjung Anda.
+                </p>
+                <div class="flex flex-wrap items-center gap-3 pt-2">
+                    <?php if ($isLoggedIn): ?>
+                        <a href="/app" class="from-btn-primary px-5 py-2.5">Masuk ke Dashboard</a>
+                    <?php else: ?>
+                        <a href="/register" class="from-btn-primary px-5 py-2.5">Daftar Gratis (Rp0/bln)</a>
+                        <a href="/login?demo=1" class="from-btn-secondary px-5 py-2.5">Coba Demo Langsung</a>
+                    <?php endif; ?>
+                </div>
+                <div class="rounded-xl border border-slate-200 bg-slate-900 px-4 py-3 text-xs font-mono text-emerald-300 dark:border-slate-700 overflow-x-auto">
+                    &lt;script defer data-site-id="a7f3c912e04b8d21" src="<?= Security::e(rtrim((string) Config::get('app.url'), '/')) ?>/t.js"&gt;&lt;/script&gt;
+                </div>
+                <div class="flex flex-wrap gap-x-6 gap-y-2 text-xs text-slate-500 dark:text-slate-400">
+                    <span>&#10003; Hash IP Harian Berotasi (SHA-256)</span>
+                    <span>&#10003; Roll-up DB Cepat</span>
+                    <span>&#10003; Proteksi SSRF Ketat</span>
+                </div>
+            </div>
+
+            <!-- Live Preview Mockup Card -->
+            <div class="lg:col-span-6">
+                <div class="from-card p-5 sm:p-6 shadow-xl border-slate-200/80 dark:border-slate-800">
+                    <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-100 dark:border-slate-800">
+                        <div class="flex items-center gap-2">
+                            <span class="h-3 w-3 rounded-full bg-rose-400"></span>
+                            <span class="h-3 w-3 rounded-full bg-amber-400"></span>
+                            <span class="h-3 w-3 rounded-full bg-emerald-400"></span>
+                            <span class="ml-2 text-xs font-mono text-slate-500">tokohstudio.id</span>
+                        </div>
+                        <span class="from-badge bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">
+                            <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span> 14 aktif (5m)
+                        </span>
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 py-4">
+                        <div class="rounded-lg bg-slate-50 p-3 dark:bg-slate-900/70">
+                            <div class="text-[11px] text-slate-500">Visitors</div>
+                            <div class="text-xl font-bold tabular-nums">8.492</div>
+                            <div class="text-[11px] font-medium text-emerald-600">+18,4%</div>
+                        </div>
+                        <div class="rounded-lg bg-slate-50 p-3 dark:bg-slate-900/70">
+                            <div class="text-[11px] text-slate-500">Pageviews</div>
+                            <div class="text-xl font-bold tabular-nums">24.180</div>
+                            <div class="text-[11px] font-medium text-emerald-600">+12,1%</div>
+                        </div>
+                        <div class="rounded-lg bg-slate-50 p-3 dark:bg-slate-900/70">
+                            <div class="text-[11px] text-slate-500">Security</div>
+                            <div class="text-xl font-bold text-emerald-600">A <span class="text-xs font-normal text-slate-400">95/100</span></div>
+                            <div class="text-[11px] text-slate-500">TLS 78 hari</div>
+                        </div>
+                        <div class="rounded-lg bg-slate-50 p-3 dark:bg-slate-900/70">
+                            <div class="text-[11px] text-slate-500">Uptime 30d</div>
+                            <div class="text-xl font-bold text-emerald-600">99,98%</div>
+                            <div class="text-[11px] text-slate-500">142ms TTFB</div>
+                        </div>
+                    </div>
+                    <div class="h-40 w-full">
+                        <svg viewBox="0 0 520 150" class="h-full w-full overflow-visible">
+                            <defs>
+                                <linearGradient id="heroGrad" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="0%" stop-color="#10b981" stop-opacity="0.35"/>
+                                    <stop offset="100%" stop-color="#10b981" stop-opacity="0.0"/>
+                                </linearGradient>
+                            </defs>
+                            <line x1="0" y1="35" x2="520" y2="35" stroke="currentColor" class="text-slate-200 dark:text-slate-800" stroke-dasharray="3 3"/>
+                            <line x1="0" y1="75" x2="520" y2="75" stroke="currentColor" class="text-slate-200 dark:text-slate-800" stroke-dasharray="3 3"/>
+                            <line x1="0" y1="115" x2="520" y2="115" stroke="currentColor" class="text-slate-200 dark:text-slate-800" stroke-dasharray="3 3"/>
+                            <path d="M0,118 Q40,105 80,108 T160,86 T240,94 T320,54 T400,62 T480,26 L520,32 L520,145 L0,145 Z" fill="url(#heroGrad)"/>
+                            <path d="M0,118 Q40,105 80,108 T160,86 T240,94 T320,54 T400,62 T480,26 L520,32" fill="none" stroke="#10b981" stroke-width="2.5" stroke-linecap="round"/>
+                            <path d="M0,132 Q45,125 90,126 T180,110 T270,116 T360,88 T450,74 T520,70" fill="none" stroke="#6366f1" stroke-width="2" stroke-dasharray="4 3" stroke-linecap="round"/>
+                        </svg>
+                    </div>
+                    <div class="mt-3 flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500">
+                        <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-emerald-500"></span> Pageviews</span>
+                        <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-indigo-500"></span> Unique Visitors</span>
+                        <span class="font-medium text-slate-700 dark:text-slate-300">SEO 92/100 &middot; 0 Insiden Aktif</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 4 Pillars -->
+    <section id="fitur" class="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+        <div class="text-center max-w-2xl mx-auto mb-12">
+            <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">Empat Pilar dalam Satu Rilis Awal</h2>
+            <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">Ringan bagi pengunjung, transparan bagi pemilik website, dan aman secara default.</p>
+        </div>
+        <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            <div class="from-card p-5 space-y-2.5">
+                <div class="h-10 w-10 rounded-lg bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300 flex items-center justify-center font-bold">1</div>
+                <h3 class="font-bold text-slate-900 dark:text-white">Tracking & Privasi IP</h3>
+                <p class="text-xs leading-relaxed text-slate-600 dark:text-slate-400">Snippet &lt; 2 KB dengan heartbeat tab aktif, <code>sendBeacon</code>, filter bot, normalisasi URL & UTM, serta daily rotating SHA-256 hash.</p>
+            </div>
+            <div class="from-card p-5 space-y-2.5">
+                <div class="h-10 w-10 rounded-lg bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300 flex items-center justify-center font-bold">2</div>
+                <h3 class="font-bold text-slate-900 dark:text-white">SEO Diagnostic Lite</h3>
+                <p class="text-xs leading-relaxed text-slate-600 dark:text-slate-400">Audit &lt;title&gt;, meta description, canonical, robots/noindex, Open Graph, &lt;h1&gt;, /robots.txt, /sitemap.xml, dan 404 traffic hygiene.</p>
+            </div>
+            <div class="from-card p-5 space-y-2.5">
+                <div class="h-10 w-10 rounded-lg bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300 flex items-center justify-center font-bold">3</div>
+                <h3 class="font-bold text-slate-900 dark:text-white">Security Header & TLS</h3>
+                <p class="text-xs leading-relaxed text-slate-600 dark:text-slate-400">Cek HSTS, CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, redirect HTTPS, umur SSL, dan skor A–F.</p>
+            </div>
+            <div class="from-card p-5 space-y-2.5">
+                <div class="h-10 w-10 rounded-lg bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300 flex items-center justify-center font-bold">4</div>
+                <h3 class="font-bold text-slate-900 dark:text-white">Uptime & Latency Monitor</h3>
+                <p class="text-xs leading-relaxed text-slate-600 dark:text-slate-400">Probe SSRF-protected dengan retry/backoff, ambang gagal beruntun, riwayat uptime %, serta alert email & webhook ber-cooldown.</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- Privacy Invariants Strip -->
+    <section id="privasi" class="border-y border-slate-200/80 bg-white py-14 dark:border-slate-800 dark:bg-[#0e1614]">
+        <div class="mx-auto max-w-6xl px-4 sm:px-6">
+            <div class="grid gap-8 lg:grid-cols-3">
+                <div>
+                    <span class="from-badge bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">Invariant Privasi & Keamanan</span>
+                    <h2 class="mt-3 text-2xl font-bold text-slate-900 dark:text-white">Dibangun Menghormati Privasi & Skala</h2>
+                    <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">Arsitektur memisahkan raw event berumur pendek dari roll-up harian, tanpa jejak IP mentah, dengan validasi Origin & proteksi SSRF berlapis.</p>
+                </div>
+                <div class="lg:col-span-2 grid gap-4 sm:grid-cols-2">
+                    <div class="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
+                        <div class="font-semibold text-sm text-slate-900 dark:text-white">Tanpa Penyimpanan IP Mentah</div>
+                        <p class="mt-1 text-xs text-slate-600 dark:text-slate-400">Visitor hash harian <code>SHA256(IP + UA + site_id + YYYY-MM-DD + salt)</code> otomatis berganti setiap hari.</p>
+                    </div>
+                    <div class="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
+                        <div class="font-semibold text-sm text-slate-900 dark:text-white">Validasi Origin & CORS Ketat</div>
+                        <p class="mt-1 text-xs text-slate-600 dark:text-slate-400">Collector menolak request dari domain tak terdaftar dan hanya memantulkan origin yang cocok dengan <code>site_key</code>.</p>
+                    </div>
+                    <div class="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
+                        <div class="font-semibold text-sm text-slate-900 dark:text-white">SSRF Guard pada Semua Probe</div>
+                        <p class="mt-1 text-xs text-slate-600 dark:text-slate-400">Memblokir IP privat, loopback, link-local & metadata cloud, timeout maks 10 detik, batas 1 MB.</p>
+                    </div>
+                    <div class="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
+                        <div class="font-semibold text-sm text-slate-900 dark:text-white">Anti-Boncos & Grace Period</div>
+                        <p class="mt-1 text-xs text-slate-600 dark:text-slate-400">Saat kuota 100%, grace period 3 hari aktif dengan peringatan dashboard sebelum pencatatan dijeda sementara.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Pricing 3 Tiers -->
+    <section id="harga" class="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+        <div class="text-center max-w-2xl mx-auto mb-12">
+            <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">Paket Transparan dalam Rupiah</h2>
+            <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">Mulai gratis selamanya, tingkatkan kapan saja dengan verifikasi pembayaran manual atau webhook gateway idempoten.</p>
+        </div>
+        <div class="grid gap-6 lg:grid-cols-3">
+            <!-- Free -->
+            <div class="from-card p-6 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-lg font-bold">Free</h3>
+                        <span class="from-badge bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">Pemula</span>
+                    </div>
+                    <div class="mt-4 flex items-baseline gap-1">
+                        <span class="text-3xl font-extrabold">Rp0</span>
+                        <span class="text-xs text-slate-500">/bulan</span>
+                    </div>
+                    <ul class="mt-6 space-y-2.5 text-sm text-slate-600 dark:text-slate-300">
+                        <li>&#10003; <strong>1</strong> domain aktif</li>
+                        <li>&#10003; <strong>10.000</strong> pageview/bulan</li>
+                        <li>&#10003; Retensi data <strong>14 hari</strong></li>
+                        <li>&#10003; Metrik inti &amp; real-time (5 menit)</li>
+                        <li>&#10003; Audit SEO &amp; keamanan manual (1x/hari)</li>
+                        <li class="text-slate-400 dark:text-slate-500">&mdash; Tanpa export CSV / share link</li>
+                        <li class="text-slate-400 dark:text-slate-500">&mdash; Tanpa alert uptime otomatis</li>
+                    </ul>
+                </div>
+                <a href="/register" class="from-btn-secondary mt-6 w-full">Mulai Gratis</a>
+            </div>
+
+            <!-- Starter -->
+            <div class="from-card p-6 flex flex-col justify-between border-emerald-500 ring-2 ring-emerald-500/20 relative">
+                <span class="absolute -top-3 right-5 rounded-full bg-emerald-600 px-3 py-0.5 text-[11px] font-semibold text-white">Populer</span>
+                <div>
+                    <h3 class="text-lg font-bold">Starter</h3>
+                    <div class="mt-4 flex items-baseline gap-1">
+                        <span class="text-3xl font-extrabold">Rp25.000</span>
+                        <span class="text-xs text-slate-500">/bulan</span>
+                    </div>
+                    <ul class="mt-6 space-y-2.5 text-sm text-slate-600 dark:text-slate-300">
+                        <li>&#10003; <strong>5</strong> domain aktif</li>
+                        <li>&#10003; <strong>150.000</strong> pageview/bulan</li>
+                        <li>&#10003; Retensi data <strong>6 bulan</strong></li>
+                        <li>&#10003; + Referrer, OS, Browser, UTM</li>
+                        <li>&#10003; Export <strong>CSV</strong> &amp; 1 Share Link (watermark)</li>
+                        <li>&#10003; Digest mingguan &amp; SEO lite mingguan</li>
+                        <li>&#10003; Uptime check berkala + alert email</li>
+                    </ul>
+                </div>
+                <a href="/register?plan=starter" class="from-btn-primary mt-6 w-full">Pilih Starter</a>
+            </div>
+
+            <!-- Premium -->
+            <div class="from-card p-6 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-lg font-bold">Premium</h3>
+                        <span class="from-badge bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-300">Lengkap</span>
+                    </div>
+                    <div class="mt-4 flex items-baseline gap-1">
+                        <span class="text-3xl font-extrabold">Rp100.000</span>
+                        <span class="text-xs text-slate-500">/bulan</span>
+                    </div>
+                    <ul class="mt-6 space-y-2.5 text-sm text-slate-600 dark:text-slate-300">
+                        <li>&#10003; <strong>25</strong> domain aktif</li>
+                        <li>&#10003; <strong>1.000.000</strong> pageview/bulan</li>
+                        <li>&#10003; Retensi data <strong>2 tahun</strong></li>
+                        <li>&#10003; + Kota, Custom Events &amp; <strong>.xlsx</strong></li>
+                        <li>&#10003; <strong>Read-Only API Key</strong> &amp; Multi-user/Tim</li>
+                        <li>&#10003; Custom CNAME/Proxy &amp; Digest Harian/Mingguan</li>
+                        <li>&#10003; Audit lebih sering + SSL expiry &amp; webhook alert</li>
+                    </ul>
+                </div>
+                <a href="/register?plan=premium" class="from-btn-secondary mt-6 w-full">Pilih Premium</a>
+            </div>
+        </div>
+    </section>
+
+    <footer class="border-t border-slate-200 py-8 text-center text-xs text-slate-500 dark:border-slate-800">
+        &copy; <?= gmdate('Y') ?> From — Privacy-First Web Analytics SaaS. Dibangun dengan PHP Native, MariaDB/MySQL & Tailwind CSS.
+    </footer>
+    <script>
+        (function () {
+            var btn = document.getElementById('landingThemeToggle');
+            if (btn) {
+                btn.addEventListener('click', function () {
+                    var isDark = document.documentElement.classList.toggle('dark');
+                    try { localStorage.setItem('from_theme', isDark ? 'dark' : 'light'); } catch (e) {}
+                });
+            }
+        })();
+    </script>
+</body>
+</html>

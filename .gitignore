@@ -1,0 +1,29 @@
+# Environment & secrets (keep outside public access)
+.env
+.env.local
+config/local.php
+../from-secrets/
+
+# Runtime storage (keep directory skeletons, ignore generated data)
+storage/.app_secrets.json
+storage/*.db
+storage/*.db-wal
+storage/*.db-shm
+storage/logs/*.log
+storage/logs/*.gz
+storage/cache/*
+!storage/cache/.gitkeep
+storage/locks/*.lock
+storage/backups/*
+!storage/backups/.gitkeep
+storage/geoip/*.mmdb
+!storage/geoip/.gitkeep
+!storage/locks/.gitkeep
+!storage/logs/.gitkeep
+
+# Node / build scratch
+node_modules/
+tools/tailwind-build/node_modules/
+*.tmp
+.DS_Store
+Thumbs.db
