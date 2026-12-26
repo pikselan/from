@@ -1,0 +1,40 @@
+# =====================================================================
+# From — cPanel public/.htaccess
+# Sengaja TIDAK memakai php_flag/php_value maupun "Options"/"DirectoryIndex":
+# pada cPanel PHP-FPM / FastCGI / LSAPI atau AllowOverride yang ketat,
+# direktif tersebut memicu Apache 500 Internal Server Error.
+# Pengaturan PHP dipindah ke public/.user.ini (didukung cPanel).
+# =====================================================================
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "DENY"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "geolocation=(), microphone=(), camera=()"
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+    Header unset X-Powered-By
+</IfModule>
+
+<FilesMatch "\.(sql|md|log|lock|gz|zip|bak|old|ini|env|sh)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteBase /
+
+    # Blok akses langsung ke folder sensitif bila berada di bawah document root
+    RewriteRule ^(config|src|views|cron|storage|scripts|templates|database\.sql|progress\.md)(/|$) - [F,L,NC]
+
+    # File statis & endpoint API tetap diakses langsung
+    RewriteCond %{REQUEST_FILENAME} -f
+    RewriteRule ^ - [L]
+
+    # Semua rute lain -> front controller
+    RewriteRule ^ index.php [L]
+</IfModule>

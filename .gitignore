@@ -1,0 +1,9 @@
+config/config.php
+storage/cron.lock
+storage/logs/*.log
+storage/backups/
+storage/geoip/*.mmdb
+.env
+.DS_Store
+node_modules/
+.cache/
