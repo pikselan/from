@@ -39,14 +39,14 @@ if ($existing !== null && !$force) {
 }
 
 if ($force) {
-    Database::execute('DELETE FROM users WHERE email IN (?, ?)', [$demoEmail, 'free@from.app']);
+    Database::execute('DELETE FROM users WHERE email IN (?, ?, ?)', [$demoEmail, 'free@from.app', 'admin@from.app']);
 }
 
 // 1. Create Demo Tenant User (Premium plan so all features can be explored immediately, plus Free test user!)
 $passwordHash = password_hash('DemoFrom2026!', defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_BCRYPT);
 Database::execute(
     'INSERT INTO users (name, email, password_hash, plan_code, status, digest_frequency, self_excluded, is_admin, email_verified_at, created_at, updated_at)
-     VALUES (?, ?, ?, \'premium\', \'active\', \'weekly\', 0, 1, ?, ?, ?)',
+     VALUES (?, ?, ?, \'premium\', \'active\', \'weekly\', 0, 0, ?, ?, ?)',
     ['Nadia Kusuma (Demo)', $demoEmail, $passwordHash, $now, $now, $now]
 );
 $demoUserId = Database::lastInsertId();
@@ -266,8 +266,20 @@ for ($d = 6; $d >= 0; $d--) {
     \From\Services\RollupService::rollupSiteDate($freeSiteId, gmdate('Y-m-d', strtotime("-{$d} days")));
 }
 
+// 9. Dedicated superadmin back-office account (akses /admin, bukan tenant demo)
+$adminHash = password_hash('AdminFrom2026!', defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_BCRYPT);
+Database::execute(
+    'INSERT INTO users (name, email, password_hash, plan_code, status, digest_frequency, self_excluded, is_admin, email_verified_at, created_at, updated_at)
+     VALUES (?, ?, ?, \'free\', \'active\', \'none\', 0, 1, ?, ?, ?)',
+    ['Superadmin From', 'admin@from.app', $adminHash, $now, $now, $now]
+);
+$adminUid = Database::lastInsertId();
+SubscriptionService::changePlan($adminUid, 'free', 'active');
+AuditLogger::log($adminUid, 'admin.seeded', ['note' => 'Akun superadmin awal dibuat oleh seeder']);
+
 echo "[OK] Seeded From workspace successfully.\n";
 echo "     Demo Premium : demo@from.app / DemoFrom2026!\n";
 echo "     Demo Free    : free@from.app / DemoFrom2026!\n";
+echo "     Superadmin   : admin@from.app / AdminFrom2026!  -> /admin\n";
 echo "     Preview Site : {$previewDomain} (site_key={$key1})\n";
 echo "     Share Link   : /share/{$shareToken}\n";

@@ -218,6 +218,17 @@ final class AuthService
     }
 
     /**
+     * True when the (session) user holds the superadmin flag (users.is_admin = 1).
+     * Pass an explicit record to check a specific user instead of the session user.
+     * @param array<string, mixed>|null $user
+     */
+    public static function isAdmin(?array $user = null): bool
+    {
+        $record = $user ?? self::currentUser();
+        return $record !== null && (int) ($record['is_admin'] ?? 0) === 1;
+    }
+
+    /**
      * Require authenticated user for API endpoints or respond with 401 JSON error.
      * @return array<string, mixed>
      */

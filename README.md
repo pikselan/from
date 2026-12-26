@@ -30,6 +30,13 @@
    - **Downgrade Rule (Invariant #6):** Penurunan paket otomatis mengunci/nonaktifkan domain berlebih secara deterministik dan menyediakan alur interaktif pemilihan domain aktif/arsip di dashboard.
    - **Siklus Billing:** Status `trial`, `active`, `past_due`, `expired`, verifikasi pembayaran manual (`payment_logs`), serta webhook gateway idempoten (`POST /api/billing-webhook.php`).
 
+5. **Panel Superadmin (`/admin`) — Back-Office Operator**
+   - Ringkasan platform: jumlah tenant aktif/ditangguhkan, domain aktif/terkunci, pageview hari ini & 7 hari, pendapatan bulan berjalan, pembayaran menunggu, insiden uptime terbuka, distribusi paket, dan kesehatan `cron_state`.
+   - Manajemen tenant: pencarian & filter (paket, status), detail per tenant (langganan, kuota, domain, pembayaran, API key, audit), **tangguhkan/aktifkan akun**, **ubah paket manual** (hasil verifikasi transfer), serta **beri/cabut hak superadmin**.
+   - Manajemen domain: kunci/arsipkan domain dengan alasan (collector langsung menolak `403 SITE_LOCKED`, cron uptime/audit melewatinya) dan buka kembali.
+   - Daftar pembayaran (total lunas, menunggu verifikasi) dan **audit log global** dengan pencarian aksi/email.
+   - **Guard rail:** CSRF wajib pada setiap mutasi, penangguhan otomatis mencabut seluruh API key dan memblokir login/sesi, tidak bisa menangguhkan atau mencabut superadmin milik sendiri, dan superadmin aktif terakhir tidak bisa dihapus. Semua aksi tercatat di `audit_logs` dengan `admin.*`.
+
 ---
 
 ## Struktur Direktori (Konfigurasi di Luar Akses Publik)
@@ -43,8 +50,9 @@ from/
 │   └── assets/             # CSS (Tailwind lokal light/dark) & JS (vanilla AJAX + SVG chart)
 ├── src/                    # Kode inti PHP 8.1+ (di luar public/, strict_types=1)
 │   ├── Core/               # Database (PDO), Security (CSRF/CORS/IP Hash), Crypto (AES-GCM), SsrfGuard, Logger, Cache, RateLimiter
-│   ├── Services/           # Auth, Sites, Tracking, Analytics, Billing, SeoAuditor, SecurityAuditor, UptimeMonitor, Alerts
-│   └── Views/              # Antarmuka Tailwind CSS (Light & Dark Mode)
+│   ├── Services/           # Auth, Admin, Sites, Tracking, Analytics, Billing, SeoAuditor, SecurityAuditor, UptimeMonitor, Alerts
+│   ├── Http/               # AdminRouter (back-office /admin/*)
+│   └── Views/              # Antarmuka Tailwind CSS (Light & Dark Mode), termasuk Views/admin/
 ├── config/                 # Konfigurasi & rahasia (di luar public/, muat dari env / local.php)
 ├── database/               # Skema MariaDB 10.11 / MySQL 8 (database.sql) & mirror SQLite
 ├── cron/                   # Cron Runner Tunggal (run.php berbasis flock) + modul tugas terpisah
@@ -142,8 +150,13 @@ php -S 0.0.0.0:8080 -t public public/index.php
 ```
 
 Buka `http://127.0.0.1:8080` di browser. Kredensial akun demo bawaan:
-- **Email:** `demo@from.app` (Premium, admin) / `free@from.app` (Free)
-- **Password:** `DemoFrom2026!`
+- **Tenant Premium:** `demo@from.app` — password `DemoFrom2026!`
+- **Tenant Free:** `free@from.app` — password `DemoFrom2026!`
+- **Superadmin:** `admin@from.app` — password `AdminFrom2026!` → buka `/admin`
+
+> Akun-akun di atas hanya dibuat oleh `scripts/seed.php` untuk pengembangan/preview.
+> **Jangan** menjalankan seeder di produksi: buat akun sendiri lewat `/register`, lalu angkat
+> superadmin dengan `php scripts/make_admin.php email@anda.com` (lihat bagian Panel Superadmin).
 
 ### Runner PHP-WASM untuk Lingkungan Tanpa PHP (opsional)
 
@@ -160,6 +173,46 @@ Harness ini hanya alat pengembangan/preview dan tidak dipakai di produksi.
 
 ---
 
+## Panel Superadmin (`/admin`)
+
+Konsol back-office untuk operator platform. Akses ditentukan oleh kolom `users.is_admin = 1`
+(bukan nama paket), sehingga akun Free pun bisa menjadi superadmin dan sebaliknya.
+
+**Memberi akses di produksi** (tidak perlu seeder):
+
+```bash
+php scripts/make_admin.php --list                    # daftar superadmin saat ini
+php scripts/make_admin.php owner@domain.com          # angkat akun terdaftar jadi superadmin
+php scripts/make_admin.php owner@domain.com --revoke # cabut hak superadmin
+```
+
+**Halaman yang tersedia**
+
+| Rute | Isi |
+| --- | --- |
+| `/admin` | Ringkasan platform: tenant, domain, pageview, pendapatan bulan ini, pembayaran pending, insiden uptime, distribusi paket, kesehatan cron |
+| `/admin/users` | Daftar tenant + pencarian (email/nama), filter paket & status, paginasi 20/halaman |
+| `/admin/users/{id}` | Detail tenant: langganan, kuota, domain, pembayaran, API key, audit; aksi status/paket/superadmin |
+| `/admin/sites` | Daftar domain lintas tenant + pencarian, filter aktif/terkunci, kunci & buka kunci |
+| `/admin/payments` | Riwayat transaksi, total lunas, nominal menunggu verifikasi |
+| `/admin/audit` | Audit log global dengan pencarian aksi/email (IP dimasking) |
+
+**Efek samping yang dijamin**
+
+- **Tangguhkan akun** → login ditolak, sesi aktif berikutnya gugur, seluruh API key read-only dicabut, dan jejak `admin.user_status_changed` tercatat.
+- **Kunci domain** → collector membalas `403 SITE_LOCKED`, cron uptime & audit melewati domain tersebut, dashboard menandainya `[Terkunci]`.
+- **Ubah paket** → `users.plan_code` dan `subscriptions` berubah bersamaan lewat `SubscriptionService::changePlan()` (aturan downgrade/arsip domain tetap berlaku).
+- **Beri/cabut superadmin** → flag `is_admin` berubah + audit `admin.granted` / `admin.revoked`.
+
+**Guard rail keamanan**
+
+- Setiap POST wajib CSRF; token salah → redirect dengan pesan, tidak ada perubahan data.
+- Tidak bisa menangguhkan akun sendiri, tidak bisa mencabut hak superadmin sendiri.
+- Superadmin aktif terakhir tidak bisa ditangguhkan/dicabut (`Minimal satu superadmin aktif harus tersisa`).
+- Semua halaman `/admin` mengirim `403` untuk akun non-superadmin dan mengarahkan tamu ke `/login?next=/admin`.
+
+---
+
 ## Menjalankan Pengujian Otomatis
 
 Suite pengujian utama berjalan **offline** memakai database SQLite sekali-pakai (`storage/testsuite-<pid>.db`) sehingga tidak pernah menyentuh data produksi:
@@ -167,13 +220,13 @@ Suite pengujian utama berjalan **offline** memakai database SQLite sekali-pakai 
 ```bash
 php tests/run_tests.php                 # seluruh suite (>= 180 assertion)
 php tests/run_tests.php --verbose       # tampilkan semua assertion
-php tests/run_tests.php --group=core    # schema|core|plans|auth|sites|analytics|billing|monitoring|audits|settings
+php tests/run_tests.php --group=core    # schema|core|plans|auth|sites|analytics|billing|monitoring|audits|settings|admin
 
 # di lingkungan tanpa PHP:
 node tools/php-wasm-runner.js cli tests/run_tests.php
 ```
 
-Cakupan: integritas skema (backtick berpasangan, prefix indeks, paritas kolom MySQL↔SQLite, tipe foreign key), enkripsi AES-256-GCM & masking, blokir SSRF (IPv4/IPv6/metadata/redirect), matriks paket & Aturan Downgrade (Invariant #6), auth/API key read-only, CRUD domain & share link, roll-up + analitik + export CSV/`.xlsx`, idempotensi `payment_logs` & HMAC webhook billing, klasifikasi uptime + cooldown alert, analyzer SEO (`analyzeHtml`) dan grading header keamanan (A–F), serta batas seat tim.
+Cakupan: integritas skema (backtick berpasangan, prefix indeks, paritas kolom MySQL↔SQLite, tipe foreign key), enkripsi AES-256-GCM & masking, blokir SSRF (IPv4/IPv6/metadata/redirect), matriks paket & Aturan Downgrade (Invariant #6), auth/API key read-only, CRUD domain & share link, roll-up + analitik + export CSV/`.xlsx`, idempotensi `payment_logs` & HMAC webhook billing, klasifikasi uptime + cooldown alert, analyzer SEO (`analyzeHtml`) dan grading header keamanan (A–F), batas seat tim, serta konsol superadmin (promote/demote, suspensi + pencabutan API key, kunci domain, guard rail anti lock-out, dan kelengkapan audit `admin.*`).
 
 Untuk menguji probe uptime/audit yang butuh target HTTP nyata, sediakan stub deterministik:
 

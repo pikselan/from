@@ -46,6 +46,7 @@ use From\Core\Crypto;
 use From\Core\Database;
 use From\Core\Security;
 use From\Core\SsrfGuard;
+use From\Services\AdminService;
 use From\Services\AlertService;
 use From\Services\AnalyticsService;
 use From\Services\AuthService;
@@ -65,7 +66,7 @@ foreach (array_slice($argv ?? [], 1) as $arg) {
     } elseif ($arg === '--verbose' || $arg === '-v') {
         $options['verbose'] = true;
     } elseif ($arg === '--help' || $arg === '-h') {
-        echo "Usage: php tests/run_tests.php [--verbose] [--group=schema|core|plans|auth|sites|analytics|billing|monitoring|audits|settings]\n";
+        echo "Usage: php tests/run_tests.php [--verbose] [--group=schema|core|plans|auth|sites|analytics|billing|monitoring|audits|settings|admin]\n";
         exit(0);
     }
 }
@@ -726,6 +727,128 @@ if ($shouldRun('settings')) {
     $logs = BillingService::getAuditLogs($userId, 50);
     $actions = array_column($logs, 'action');
     $suite->assertTrue('settings: audit log captures team invite', in_array('team.member_invited', $actions, true), $actions);
+}
+
+// ---------------------------------------------------------------------------
+// 10. Superadmin back-office (users.is_admin, guard rails, audit trail)
+// ---------------------------------------------------------------------------
+if ($shouldRun('admin')) {
+    $suite->startGroup('admin');
+
+    // Fixtures: satu akun superadmin + dua tenant biasa.
+    $adminReg = AuthService::register('Admin Fixture', 'admin.fixture@example.test', 'SecretFrom2026!', 'premium');
+    $adminId = (int) ($adminReg['user_id'] ?? 0);
+    $suite->assertTrue('admin: akun baru default is_admin = 0', (int) Database::fetchValue('SELECT is_admin FROM users WHERE id = ?', [$adminId]) === 0);
+    $suite->assertSame('admin: promote ke superadmin', ['ok' => true], AdminService::setUserAdmin($adminId, $adminId, true));
+    $suite->assertTrue('admin: isAdmin() mengenali superadmin', AuthService::isAdmin(Database::fetchOne('SELECT * FROM users WHERE id = ?', [$adminId])));
+
+    $ownerReg = AuthService::register('Tenant Biasa', 'tenant.biasa@example.test', 'SecretFrom2026!', 'premium');
+    $tenantId = (int) ($ownerReg['user_id'] ?? 0);
+    $suite->assertFalse('admin: tenant biasa bukan superadmin', AdminService::isAdmin(Database::fetchOne('SELECT * FROM users WHERE id = ?', [$tenantId])));
+
+    $site = SiteService::createSite($tenantId, ['name' => 'Tenant Site', 'domain' => 'tenant-admin.example.test'], $tenantId);
+    $siteId = (int) ($site['id'] ?? $site['site']['id'] ?? 0);
+    $suite->assertTrue('admin: fixture domain dibuat', $siteId > 0, $site);
+
+    // Overview
+    $overview = AdminService::overview();
+    foreach (['users_total', 'users_active', 'users_suspended', 'sites_total', 'sites_active', 'sites_locked',
+                 'pageviews_today', 'pageviews_7d', 'plan_counts', 'revenue_month', 'payments_pending',
+                 'incidents_open', 'checks_24h', 'audits_24h', 'share_links_active', 'cron'] as $key) {
+        $suite->assertTrue('admin: overview memiliki kunci ' . $key, array_key_exists($key, $overview), array_keys($overview));
+    }
+    $suite->assertTrue('admin: overview menghitung tenant', (int) $overview['users_total'] >= 2, $overview['users_total']);
+    $suite->assertTrue('admin: distribusi paket memuat ketiga paket', count($overview['plan_counts']) >= 3, $overview['plan_counts']);
+
+    // Pencarian & filter daftar tenant
+    $found = AdminService::listUsers(['q' => 'tenant.biasa']);
+    $suite->assertSame('admin: pencarian email menemukan 1 tenant', 1, (int) $found['total']);
+    $suite->assertSame('admin: hasil pencarian berisi tenant yang tepat', 'tenant.biasa@example.test', (string) $found['rows'][0]['email']);
+    $byPlan = AdminService::listUsers(['plan' => 'premium']);
+    $suite->assertTrue('admin: filter paket hanya mengembalikan premium', array_reduce(
+        $byPlan['rows'],
+        static fn(bool $carry, array $row): bool => $carry && $row['plan_code'] === 'premium',
+        true
+    ), array_column($byPlan['rows'], 'plan_code'));
+    $paged = AdminService::listUsers(['page' => 2]);
+    $suite->assertSame('admin: paginasi memakai ukuran halaman tetap', AdminService::PAGE_SIZE, (int) $paged['per_page']);
+    $suite->assertTrue('admin: nomor halaman tidak melebihi total halaman', (int) $paged['page'] <= (int) $paged['pages'], [$paged['page'], $paged['pages']]);
+    $suite->assertTrue('admin: pencarian tetap mengembalikan hasil', (int) $found['total'] >= 1, (int) $found['total']);
+
+    // Detail tenant
+    $detail = AdminService::getUser($tenantId);
+    $suite->assertTrue('admin: detail tenant memuat langganan & domain', is_array($detail) && isset($detail['subscription'], $detail['sites'], $detail['audit']), is_array($detail));
+    $suite->assertSame('admin: detail tenant menampilkan domain miliknya', 1, count(array_filter(
+        $detail['sites'],
+        static fn(array $s): bool => (int) $s['id'] === $siteId
+    )));
+    $suite->assertSame('admin: detail tenant tak dikenal -> null', null, AdminService::getUser(999999));
+
+    // Kunci / buka domain
+    $suite->assertSame('admin: lock domain dengan alasan', ['ok' => true], AdminService::setSiteLock($adminId, $siteId, true, 'abuse report'));
+    $lockedRow = Database::fetchOne('SELECT is_active, is_locked, archive_reason FROM sites WHERE id = ?', [$siteId]);
+    $suite->assertSame('admin: domain terkunci tidak aktif', [0, 1], [(int) $lockedRow['is_active'], (int) $lockedRow['is_locked']]);
+    $suite->assertContains('admin: alasan penguncian tersimpan', 'abuse report', (string) $lockedRow['archive_reason']);
+    $suite->assertSame('admin: filter domain terkunci menemukan domain', 1, count(array_filter(
+        AdminService::listSites(['status' => 'locked', 'q' => 'tenant-admin'])['rows'],
+        static fn(array $row): bool => (int) $row['id'] === $siteId
+    )));
+    $suite->assertSame('admin: unlock domain', ['ok' => true], AdminService::setSiteLock($adminId, $siteId, false));
+    $unlockedRow = Database::fetchOne('SELECT is_active, is_locked, archive_reason FROM sites WHERE id = ?', [$siteId]);
+    $suite->assertSame('admin: domain aktif kembali tanpa alasan arsip', [1, 0, null], [(int) $unlockedRow['is_active'], (int) $unlockedRow['is_locked'], $unlockedRow['archive_reason']]);
+    $suite->assertTrue('admin: lock domain tak dikenal ditolak', AdminService::setSiteLock($adminId, 999999, true)['ok'] === false);
+    $suite->assertTrue('admin: alasan kepanjangan ditolak', AdminService::setSiteLock($adminId, $siteId, true, str_repeat('x', 200))['ok'] === false);
+
+    // Ubah paket
+    $suite->assertTrue('admin: paket tak dikenal ditolak', AdminService::setUserPlan($adminId, $tenantId, 'enterprise')['ok'] === false);
+    $suite->assertSame('admin: ubah paket ke free', ['ok' => true], AdminService::setUserPlan($adminId, $tenantId, 'free'));
+    $suite->assertSame('admin: users.plan_code ikut berubah', 'free', (string) Database::fetchValue('SELECT plan_code FROM users WHERE id = ?', [$tenantId]));
+    $suite->assertSame('admin: subscriptions.plan_code ikut berubah', 'free', (string) Database::fetchValue('SELECT plan_code FROM subscriptions WHERE user_id = ?', [$tenantId]));
+    AdminService::setUserPlan($adminId, $tenantId, 'premium');
+
+    // Tangguhkan akun: login ditolak, API key dicabut, jejak audit tercatat
+    $apiKey = BillingService::createApiKey($tenantId, 'premium', 'Kunci Tenant');
+    $keyRowBefore = Database::fetchOne('SELECT revoked_at FROM api_keys WHERE id = ?', [(int) $apiKey['id']]);
+    $suite->assertSame('admin: API key aktif sebelum suspend', null, $keyRowBefore['revoked_at']);
+    $suite->assertSame('admin: suspend tenant', ['ok' => true], AdminService::setUserStatus($adminId, $tenantId, 'suspended'));
+    $suite->assertSame('admin: status tersimpan suspended', 'suspended', (string) Database::fetchValue('SELECT status FROM users WHERE id = ?', [$tenantId]));
+    $suite->assertTrue('admin: suspend mencabut seluruh API key', Database::fetchOne('SELECT revoked_at FROM api_keys WHERE id = ?', [(int) $apiKey['id']])['revoked_at'] !== null);
+    $loginAttempt = AuthService::login('tenant.biasa@example.test', 'SecretFrom2026!');
+    $suite->assertFalse('admin: login akun ditangguhkan ditolak', (bool) $loginAttempt['ok']);
+    $suite->assertContains('admin: pesan penangguhan informatif', 'dinonaktifkan', (string) ($loginAttempt['error'] ?? ''));
+    $suite->assertTrue('admin: status tak dikenal ditolak', AdminService::setUserStatus($adminId, $tenantId, 'deleted')['ok'] === false);
+    $suite->assertSame('admin: aktifkan kembali tenant', ['ok' => true], AdminService::setUserStatus($adminId, $tenantId, 'active'));
+
+    // Guard rail anti lock-out
+    $selfSuspend = AdminService::setUserStatus($adminId, $adminId, 'suspended');
+    $suite->assertFalse('admin: tidak bisa menangguhkan diri sendiri', (bool) $selfSuspend['ok']);
+    $selfRevoke = AdminService::setUserAdmin($adminId, $adminId, false);
+    $suite->assertFalse('admin: tidak bisa mencabut superadmin sendiri', (bool) $selfRevoke['ok']);
+    $suite->assertSame('admin: superadmin terakhir tetap aktif', 1, AdminService::adminCount());
+
+    // Aksi admin tercatat di audit log
+    $auditLogs = AdminService::listAudit(['q' => 'admin.']);
+    $loggedActions = array_column($auditLogs['rows'], 'action');
+    foreach (['admin.user_status_changed', 'admin.user_plan_changed', 'admin.site_locked', 'admin.site_unlocked', 'admin.granted'] as $expectedAction) {
+        $suite->assertTrue('admin: audit mencatat ' . $expectedAction, in_array($expectedAction, $loggedActions, true), $loggedActions);
+    }
+    $suite->assertSame('admin: audit log menyertakan email aktor', true, in_array('admin.fixture@example.test', array_column($auditLogs['rows'], 'user_email'), true));
+
+    // Daftar pembayaran
+    Database::execute(
+        'INSERT INTO payment_logs (user_id, amount, plan_code, payment_method, reference_id, status, notes, verified_at, created_at)
+         VALUES (?, 100000, \'premium\', \'qris_manual\', \'ADMIN-TEST-001\', \'paid\', \'uji admin\', ?, ?)',
+        [$tenantId, Database::utcNowMinusDays(1), Database::utcNowMinusDays(1)]
+    );
+    $payments = AdminService::listPayments([]);
+    $suite->assertTrue('admin: daftar pembayaran memuat transaksi', $payments['total'] >= 1, $payments['total']);
+    $suite->assertTrue('admin: ringkasan pembayaran menghitung total lunas', (int) $payments['summary']['paid_total'] >= 100000, $payments['summary']);
+    $paidOnly = AdminService::listPayments(['status' => 'paid']);
+    $suite->assertTrue('admin: filter status pembayaran konsisten', array_reduce(
+        $paidOnly['rows'],
+        static fn(bool $carry, array $row): bool => $carry && $row['status'] === 'paid',
+        true
+    ));
 }
 
 // ---------------------------------------------------------------------------

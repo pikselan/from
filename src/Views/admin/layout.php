@@ -1,0 +1,82 @@
+<?php
+
+declare(strict_types=1);
+
+use From\Core\Security;
+
+/** @var array<string, mixed> $user */
+/** @var string $activeNav */
+/** @var string $pageTitle */
+/** @var string $pageContent */
+/** @var string $csrfToken */
+
+$adminNav = [
+    'overview' => ['label' => 'Ringkasan', 'href' => '/admin'],
+    'users' => ['label' => 'Pengguna', 'href' => '/admin/users'],
+    'sites' => ['label' => 'Domain', 'href' => '/admin/sites'],
+    'payments' => ['label' => 'Pembayaran', 'href' => '/admin/payments'],
+    'audit' => ['label' => 'Audit Log', 'href' => '/admin/audit'],
+];
+?>
+<!DOCTYPE html>
+<html lang="id" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title><?= Security::e($pageTitle) ?> — From Admin</title>
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('from_theme');
+                if (saved === 'dark' || (!saved && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                    document.documentElement.classList.add('dark');
+                }
+            } catch (e) {}
+        })();
+    </script>
+    <link rel="stylesheet" href="/assets/css/app.css">
+</head>
+<body class="h-full font-sans antialiased bg-slate-50 dark:bg-[#0b1210]">
+<header class="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0e1614]">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <a href="/admin" class="flex items-center gap-2.5">
+            <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-white dark:bg-emerald-500 dark:text-slate-950">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+            <span class="leading-tight">
+                <span class="block text-sm font-bold tracking-tight text-slate-900 dark:text-white">From Admin</span>
+                <span class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Superadmin Console</span>
+            </span>
+        </a>
+        <div class="flex items-center gap-2 text-xs">
+            <span class="hidden text-slate-500 dark:text-slate-400 sm:inline"><?= Security::e((string) $user['email']) ?></span>
+            <span class="from-badge bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">Superadmin</span>
+            <a href="/app" class="from-btn-secondary">Dashboard Tenant</a>
+            <form method="post" action="/logout" class="inline">
+                <input type="hidden" name="_csrf" value="<?= Security::e($csrfToken) ?>">
+                <button type="submit" class="from-btn-secondary">Keluar</button>
+            </form>
+        </div>
+    </div>
+    <nav class="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 pb-2 sm:px-6">
+        <?php foreach ($adminNav as $key => $item): ?>
+            <a href="<?= Security::e($item['href']) ?>"
+               class="rounded-lg px-3 py-1.5 text-sm font-medium transition <?= $activeNav === $key
+                   ? 'bg-slate-900 text-white dark:bg-emerald-500 dark:text-slate-950'
+                   : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800/70' ?>">
+                <?= Security::e($item['label']) ?>
+            </a>
+        <?php endforeach; ?>
+    </nav>
+</header>
+
+<main class="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+    <?= $pageContent ?>
+</main>
+
+<footer class="mx-auto max-w-7xl px-4 pb-8 text-[11px] text-slate-400 dark:text-slate-600 sm:px-6">
+    From Admin · waktu server UTC · seluruh aksi tercatat di audit log
+</footer>
+</body>
+</html>

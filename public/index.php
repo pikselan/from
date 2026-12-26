@@ -14,6 +14,7 @@ use From\Core\Config;
 use From\Core\Logger;
 use From\Core\Response;
 use From\Core\Security;
+use From\Http\AdminRouter;
 use From\Services\AuthService;
 use From\Services\SiteService;
 
@@ -86,7 +87,12 @@ if ($uriPath === '/login' || $routeParam === 'login') {
         } else {
             $res = AuthService::login($email, $password);
             if ($res['ok']) {
-                header('Location: /app');
+                $nextTarget = (string) ($_GET['next'] ?? '');
+                $redirectTo = '/app';
+                if ($nextTarget !== '' && str_starts_with($nextTarget, '/admin') && AuthService::isAdmin()) {
+                    $redirectTo = $nextTarget;
+                }
+                header('Location: ' . $redirectTo);
                 exit;
             }
             $error = $res['error'] ?? 'Gagal masuk.';
@@ -337,6 +343,14 @@ if ($uriPath === '/app' || str_starts_with($uriPath, '/app/') || $routeParam ===
         'pageTitle' => $pageTitle,
         'pageContent' => $pageContent,
     ]);
+    exit;
+}
+
+// ----------------------------------------------------------------------------
+// Route: /admin & /admin/{section} (Superadmin back-office — users.is_admin = 1)
+// ----------------------------------------------------------------------------
+if ($uriPath === '/admin' || str_starts_with($uriPath, '/admin/')) {
+    AdminRouter::handle($uriPath, $method);
     exit;
 }
 

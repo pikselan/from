@@ -1,0 +1,107 @@
+<?php
+
+declare(strict_types=1);
+
+use From\Core\Security;
+
+/** @var array{status: string, page: int} $filters */
+/** @var array{rows: list<array<string, mixed>>, total: int, page: int, pages: int, per_page: int, summary: array<string, int>} $result */
+/** @var array{type: string, message: string}|null $flash */
+/** @var string $csrfToken */
+
+$idr = static fn(int $n): string => 'Rp ' . number_format($n, 0, ',', '.');
+$num = static fn(int|string $n): string => number_format((int) $n, 0, ',', '.');
+?>
+
+<?php if ($flash !== null): ?>
+    <div class="mb-5 rounded-lg px-4 py-3 text-sm <?= $flash['type'] === 'ok'
+        ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
+        : 'bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-300' ?>">
+        <?= Security::e($flash['message']) ?>
+    </div>
+<?php endif; ?>
+
+<div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <div>
+        <h1 class="text-lg font-bold text-slate-900 dark:text-white">Pembayaran</h1>
+        <p class="text-xs text-slate-500 dark:text-slate-400"><?= $num($result['total']) ?> transaksi · halaman <?= (int) $result['page'] ?> dari <?= (int) $result['pages'] ?></p>
+    </div>
+    <form method="get" action="/admin/payments" class="flex items-end gap-2">
+        <div>
+            <label for="status" class="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Status</label>
+            <select id="status" name="status" class="from-input py-1.5 text-xs">
+                <option value="">Semua</option>
+                <?php foreach (['pending', 'paid', 'failed', 'refunded'] as $statusCode): ?>
+                    <option value="<?= $statusCode ?>" <?= $filters['status'] === $statusCode ? 'selected' : '' ?>><?= ucfirst($statusCode) ?></option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+        <button type="submit" class="from-btn-primary py-1.5 text-xs">Terapkan</button>
+        <a href="/admin/payments" class="from-btn-secondary py-1.5 text-xs">Reset</a>
+    </form>
+</div>
+
+<div class="mb-4 grid gap-3 sm:grid-cols-3">
+    <div class="from-card p-4">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Total lunas</div>
+        <div class="mt-1 text-base font-bold tabular-nums text-slate-900 dark:text-white"><?= Security::e($idr((int) $result['summary']['paid_total'])) ?></div>
+    </div>
+    <div class="from-card p-4">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Menunggu verifikasi</div>
+        <div class="mt-1 text-base font-bold tabular-nums text-slate-900 dark:text-white"><?= Security::e($idr((int) $result['summary']['pending_total'])) ?></div>
+        <div class="text-[11px] text-slate-500 dark:text-slate-400"><?= $num($result['summary']['pending_count']) ?> transaksi</div>
+    </div>
+    <div class="from-card p-4">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Cara verifikasi</div>
+        <div class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+            Verifikasi otomatis lewat webhook gateway (HMAC) atau ubah paket manual dari halaman detail tenant setelah transfer dikonfirmasi.
+        </div>
+    </div>
+</div>
+
+<div class="from-card overflow-x-auto p-4">
+    <table class="w-full text-left text-xs">
+        <thead>
+        <tr class="text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500">
+            <th class="py-2 pr-3">Referensi</th>
+            <th class="py-2 pr-3">Tenant</th>
+            <th class="py-2 pr-3">Paket</th>
+            <th class="py-2 pr-3">Metode</th>
+            <th class="py-2 pr-3">Nominal</th>
+            <th class="py-2 pr-3">Status</th>
+            <th class="py-2">Tanggal</th>
+        </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 dark:divide-slate-800/70">
+        <?php if ($result['rows'] === []): ?>
+            <tr><td colspan="7" class="py-6 text-center text-slate-500 dark:text-slate-400">Belum ada transaksi.</td></tr>
+        <?php endif; ?>
+        <?php foreach ($result['rows'] as $row): ?>
+            <?php $statusValue = (string) $row['status']; ?>
+            <tr>
+                <td class="py-2.5 pr-3 font-mono text-[11px]"><?= Security::e((string) $row['reference_id']) ?></td>
+                <td class="py-2.5 pr-3">
+                    <?php if ($row['user_id'] !== null): ?>
+                        <a href="/admin/users/<?= (int) $row['user_id'] ?>" class="text-emerald-600 hover:text-emerald-700 dark:text-emerald-400"><?= Security::e((string) ($row['user_email'] ?? '—')) ?></a>
+                    <?php else: ?>
+                        <span class="text-slate-500 dark:text-slate-400">—</span>
+                    <?php endif; ?>
+                </td>
+                <td class="py-2.5 pr-3 capitalize"><?= Security::e((string) $row['plan_code']) ?></td>
+                <td class="py-2.5 pr-3 font-mono text-[11px]"><?= Security::e((string) $row['payment_method']) ?></td>
+                <td class="py-2.5 pr-3 tabular-nums"><?= Security::e($idr((int) $row['amount'])) ?></td>
+                <td class="py-2.5 pr-3">
+                    <span class="from-badge <?= $statusValue === 'paid'
+                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300'
+                        : ($statusValue === 'pending'
+                            ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300'
+                            : 'bg-rose-100 text-rose-800 dark:bg-rose-900/50 dark:text-rose-300') ?>">
+                        <?= Security::e($statusValue) ?>
+                    </span>
+                </td>
+                <td class="py-2.5 text-slate-500 dark:text-slate-400"><?= Security::e((string) $row['created_at']) ?></td>
+            </tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table>
+</div>

@@ -121,3 +121,29 @@ Status Legenda: `[ ]` Belum mulai | `[-]` Sedang dikerjakan | `[x]` Selesai
   - Grup tes baru `schema` di `tests/run_tests.php` (13 assertion): backtick berpasangan per baris, larangan pola `` `kolom(n)` ``, jumlah tabel MySQL/SQLite, paritas nama tabel & daftar kolom antar engine, kesesuaian tipe kolom foreign key, keberadaan primary key, keunikan nama indeks, dan kecocokan tabel nyata di database dengan DDL.
   - `scripts/check_schema.php` (baru): verifikasi berdiri sendiri untuk operator — lint DDL (`--ddl-only`) atau cek langsung ke MySQL/SQLite (tabel, kolom, indeks `uq_daily_dim`, charset `utf8mb4`, versi server).
   - `README.md`: langkah import diperjelas (CREATE DATABASE `utf8mb4`, pemilihan DB di phpMyAdmin, verifikasi, dan cara mengulang import dari state bersih).
+
+---
+
+## Fase 6 — Panel Superadmin/Admin `[x]`
+
+### Yang dibangun
+- **`src/Services/AdminService.php`** — seluruh query & aksi back-office: `overview()`, `cronHealth()`, `listUsers()/getUser()`, `listSites()`, `listPayments()`, `listAudit()`, plus mutasi `setUserStatus()`, `setUserPlan()`, `setUserAdmin()`, `setSiteLock()`.
+- **`src/Http/AdminRouter.php`** — routing server-rendered `/admin`, `/admin/users`, `/admin/users/{id}`, `/admin/sites`, `/admin/payments`, `/admin/audit`; pola POST → redirect → GET dengan flash message.
+- **`src/Views/admin/*`** — layout back-office + `overview`, `users`, `user_detail`, `sites`, `payments`, `audit`, `forbidden` (403), `error` (404/500). Tema terang/gelap mengikuti `localStorage.from_theme` seperti dashboard tenant.
+- **`AuthService::isAdmin()`** — sumber tunggal pemeriksaan hak (kolom `is_admin`, bukan nama paket).
+- **`public/index.php`** — hook rute `/admin*`; login menghormati `?next=/admin` hanya bila akun benar-benar superadmin.
+- **`scripts/make_admin.php`** (baru) — `--list`, grant, dan `--revoke` untuk produksi tanpa seeder, lengkap dengan proteksi "superadmin aktif terakhir".
+- **`scripts/seed.php`** — akun demo tidak lagi superadmin; seeder membuat akun khusus `admin@from.app` (`AdminFrom2026!`) untuk back-office.
+
+### Keputusan desain
+- **Hak akses = `users.is_admin`**, terpisah dari paket langganan, sehingga operator tidak perlu berlangganan Premium hanya untuk mengelola platform.
+- **Suspensi bersifat menyeluruh:** status `suspended` memblokir login (jalur `AuthService::login`), menggugurkan sesi berikutnya (`currentUser` memfilter `status = 'active'`), dan mencabut semua API key read-only dalam satu aksi.
+- **Kunci domain memakai jalur yang sudah diuji**: `sites.is_locked` dihormati collector (`403 SITE_LOCKED`) dan dilewati cron uptime/audit, jadi tidak ada jalur "kunci kosmetik".
+- **Audit-first:** setiap mutasi admin menulis `admin.user_status_changed`, `admin.user_plan_changed`, `admin.site_locked`, `admin.site_unlocked`, `admin.granted`, `admin.revoked` dengan actor = id superadmin + target email/domain/ID.
+
+### Verifikasi
+- **Grup tes baru `admin`** di `tests/run_tests.php` (65 assertion): default `is_admin = 0`, promote/demote, overview lengkap 16 kunci, pencarian & filter + paginasi, detail tenant, lock/unlock + validasi alasan, ubah paket (users & subscriptions), suspensi → login ditolak + API key dicabut, guard rail self-lockout, serta kelengkapan audit log.
+- **Suite total: 258 assertion, 258 lulus** (`--group=admin` → 65/65).
+- **E2E HTTP 31/31** terhadap server nyata: redirect tamu ke `/login?next=/admin`, `403` untuk tenant biasa, `?next` hanya untuk superadmin, 10 halaman admin `200` tanpa warning, POST tanpa CSRF ditolak, suspend/aktifkan, ubah paket, beri/cabut superadmin, lock/unlock domain, dan kelengkapan jejak audit.
+- **Collector setelah lock:** `202 ok` → setelah admin lock `403 SITE_LOCKED` → setelah unlock `202 ok`.
+- **Regression:** suite lama tetap hijau, `/app` dan halaman publik tidak berubah, log server bersih dari `Warning`/`Fatal error` untuk seluruh rute admin.
