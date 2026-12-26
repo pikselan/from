@@ -112,3 +112,12 @@ Status Legenda: `[ ]` Belum mulai | `[-]` Sedang dikerjakan | `[x]` Selesai
 - **Dokumentasi Final:**
   - `README.md`: instruksi cron `--module=...` yang benar, runner PHP-WASM untuk lingkungan tanpa PHP, bagian baru **Menjalankan Pengujian Otomatis** (termasuk stub HTTP & flag `ALLOW_PRIVATE_PROBES_FOR_TESTS`), batas seat tim Premium, serta detail keamanan webhook (HMAC keluar/masuk & idempotensi).
   - `progress.md`: ringkasan seluruh fase, keputusan teknis, dan bukti verifikasi per fase.
+
+### Hotfix — Syntax Error Import MySQL pada `daily_dimension_stats` `[x]`
+- **Gejala:** `ERROR 1064 (42000) at line 193 ... near 'idx_dim_site_type_date (\`site_id\`, \`dim_type\`, \`stat_date\`), CONSTRAINT \`fk...'` (terminal `mysql`) dan error serupa di phpMyAdmin (`Syntax error near 'idx_dim_site_type_date ...' at line 15`, hanya 11 query berhasil).
+- **Akar masalah:** salah satu definisi indeks di `database/database.sql` menaruh panjang prefix **di dalam** backtick: `` UNIQUE KEY `uq_daily_dim` (..., `dim_value(191)) ``. MySQL/MariaDB membaca `` `dim_value(191)` `` sebagai nama kolom lalu kehilangan tanda kutip penutup, sehingga parser gagal pada token berikutnya (`idx_dim_site_type_date`, `CONSTRAINT fk_daily_dim_site`) — persis seperti pesan error yang muncul.
+- **Perbaikan:** `` `dim_value(191) `` → `` `dim_value`(191) `` (panjang prefix di luar identifier). Seluruh `database/database.sql` kini lolos parser MySQL (`sqlglot`, 24 statement) dan pemeriksaan struktur: 20 tabel, backtick berpasangan, tanpa duplikasi nama indeks, tipe kolom foreign key identik dengan kolom tujuan, tidak ada `TEXT`/`VARCHAR(>255)` tanpa prefix pada indeks.
+- **Pencegahan regresi:**
+  - Grup tes baru `schema` di `tests/run_tests.php` (13 assertion): backtick berpasangan per baris, larangan pola `` `kolom(n)` ``, jumlah tabel MySQL/SQLite, paritas nama tabel & daftar kolom antar engine, kesesuaian tipe kolom foreign key, keberadaan primary key, keunikan nama indeks, dan kecocokan tabel nyata di database dengan DDL.
+  - `scripts/check_schema.php` (baru): verifikasi berdiri sendiri untuk operator — lint DDL (`--ddl-only`) atau cek langsung ke MySQL/SQLite (tabel, kolom, indeks `uq_daily_dim`, charset `utf8mb4`, versi server).
+  - `README.md`: langkah import diperjelas (CREATE DATABASE `utf8mb4`, pemilihan DB di phpMyAdmin, verifikasi, dan cara mengulang import dari state bersih).

@@ -65,7 +65,7 @@ foreach (array_slice($argv ?? [], 1) as $arg) {
     } elseif ($arg === '--verbose' || $arg === '-v') {
         $options['verbose'] = true;
     } elseif ($arg === '--help' || $arg === '-h') {
-        echo "Usage: php tests/run_tests.php [--verbose] [--group=core|auth|sites|analytics|billing|monitoring|settings]\n";
+        echo "Usage: php tests/run_tests.php [--verbose] [--group=schema|core|plans|auth|sites|analytics|billing|monitoring|audits|settings]\n";
         exit(0);
     }
 }
@@ -156,6 +156,111 @@ Cache::clearNamespace('alert_cd');
 Cache::clearNamespace('realtime');
 
 $suite->record('isolated test database created', is_file($dbFile) || Database::driver() === 'sqlite', $dbFile);
+
+// ---------------------------------------------------------------------------
+// 0. Schema integrity (MySQL DDL + SQLite mirror must stay in sync)
+// ---------------------------------------------------------------------------
+if ($shouldRun('schema')) {
+    $suite->startGroup('schema');
+
+    $mysqlSchema = (string) file_get_contents($rootDir . '/database/database.sql');
+    $sqliteSchema = (string) file_get_contents($rootDir . '/database/schema_sqlite.sql');
+
+    $suite->assertTrue('schema: mysql DDL present', strlen($mysqlSchema) > 1000, strlen($mysqlSchema));
+    $suite->assertTrue('schema: sqlite DDL present', strlen($sqliteSchema) > 1000, strlen($sqliteSchema));
+
+    // Backtick balance per line catches malformed identifiers such as `dim_value(191)`
+    // which made MySQL report "error in your SQL syntax ... near 'idx_dim_site_type_date'".
+    $unbalanced = [];
+    foreach (explode("\n", $mysqlSchema) as $lineNo => $line) {
+        if (substr_count($line, '`') % 2 !== 0) {
+            $unbalanced[] = ($lineNo + 1) . ': ' . trim($line);
+        }
+    }
+    $suite->assertSame('schema: every DDL line has balanced backticks', [], $unbalanced);
+
+    // Index prefix lengths must sit OUTSIDE the identifier: `col`(191) — never `col(191)`.
+    $suite->assertSame(
+        'schema: no index prefix hidden inside a backticked identifier',
+        0,
+        preg_match_all('/`[a-z0-9_]+\(\s*\d+\s*\)`/i', $mysqlSchema)
+    );
+
+    preg_match_all('/CREATE TABLE(?: IF NOT EXISTS)? `(\w+)` \((.*?)\n\) ENGINE/s', $mysqlSchema, $mysqlTables, PREG_SET_ORDER);
+    preg_match_all('/CREATE TABLE IF NOT EXISTS (\w+) \((.*?)\n\);/s', $sqliteSchema, $sqliteTables, PREG_SET_ORDER);
+    $suite->assertSame('schema: 20 tables in mysql DDL', 20, count($mysqlTables));
+    $suite->assertSame('schema: 20 tables in sqlite DDL', 20, count($sqliteTables));
+
+    $mysqlByName = [];
+    foreach ($mysqlTables as $table) {
+        preg_match_all('/^\s*`(\w+)`\s+[A-Z]/m', $table[2], $cols);
+        $mysqlByName[$table[1]] = ['cols' => $cols[1], 'body' => $table[2]];
+    }
+    $sqliteByName = [];
+    foreach ($sqliteTables as $table) {
+        preg_match_all('/^\s{4}(\w+)\s+/m', $table[2], $cols);
+        $sqliteByName[$table[1]] = array_values(array_filter(
+            $cols[1],
+            static fn(string $c): bool => !in_array(strtoupper($c), ['PRIMARY', 'UNIQUE', 'FOREIGN', 'CHECK', 'CONSTRAINT', 'KEY', 'INDEX'], true)
+        ));
+    }
+
+    $suite->assertSame('schema: both DDLs declare the same tables', array_keys($mysqlByName), array_keys($sqliteByName));
+
+    $columnDrift = [];
+    foreach ($mysqlByName as $table => $info) {
+        if (($sqliteByName[$table] ?? []) !== $info['cols']) {
+            $columnDrift[$table] = ['mysql' => $info['cols'], 'sqlite' => $sqliteByName[$table] ?? []];
+        }
+    }
+    $suite->assertSame('schema: column lists identical across engines', [], $columnDrift);
+
+    // Foreign keys must reference a column of the exact same type (MySQL errno 3780).
+    $typeByName = [];
+    foreach ($mysqlByName as $table => $info) {
+        foreach ($info['cols'] as $index => $col) {
+            if (preg_match('/^\s*`' . preg_quote($col, '/') . '`\s+([A-Z]+(?: UNSIGNED)?)/m', $info['body'], $m)) {
+                $typeByName[$table][$col] = $m[1];
+            }
+        }
+    }
+    $fkMismatch = [];
+    foreach ($mysqlByName as $table => $info) {
+        preg_match_all('/CONSTRAINT `(\w+)` FOREIGN KEY \(`(\w+)`\) REFERENCES `(\w+)` \(`(\w+)`\)/', $info['body'], $fks, PREG_SET_ORDER);
+        foreach ($fks as $fk) {
+            $src = $typeByName[$table][$fk[2]] ?? null;
+            $dst = $typeByName[$fk[3]][$fk[4]] ?? null;
+            if ($src === null || $dst === null || $src !== $dst) {
+                $fkMismatch[] = "{$table}.{$fk[2]}({$src}) -> {$fk[3]}.{$fk[4]}({$dst})";
+            }
+        }
+    }
+    $suite->assertSame('schema: foreign key column types match referenced keys', [], $fkMismatch);
+
+    $suite->assertSame('schema: every table declares a primary key', 0, count(array_filter(
+        $mysqlByName,
+        static fn(array $info): bool => !str_contains($info['body'], 'PRIMARY KEY')
+    )));
+
+    $duplicateIndexes = [];
+    foreach ($mysqlByName as $table => $info) {
+        preg_match_all('/(?:UNIQUE )?KEY `(\w+)`/', $info['body'], $idx);
+        $dupes = array_keys(array_filter(array_count_values($idx[1]), static fn(int $n): bool => $n > 1));
+        if ($dupes !== []) {
+            $duplicateIndexes[] = $table . ': ' . implode(',', $dupes);
+        }
+    }
+    $suite->assertSame('schema: index names unique per table', [], $duplicateIndexes);
+
+    $liveTables = array_values(array_map(
+        static fn(array $row): string => (string) $row['name'],
+        Database::fetchAll("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
+    ));
+    $declaredTables = array_keys($sqliteByName);
+    sort($liveTables);
+    sort($declaredTables);
+    $suite->assertSame('schema: live sqlite DB exposes the same tables', $declaredTables, $liveTables);
+}
 
 // ---------------------------------------------------------------------------
 // 1. Core: crypto, masking, SSRF guard, security helpers

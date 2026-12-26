@@ -200,7 +200,7 @@ CREATE TABLE IF NOT EXISTS `daily_dimension_stats` (
     `unique_visitors` BIGINT UNSIGNED NOT NULL DEFAULT 0,
     `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uq_daily_dim` (`site_id`, `stat_date`, `dim_type`, `dim_value(191)),
+    UNIQUE KEY `uq_daily_dim` (`site_id`, `stat_date`, `dim_type`, `dim_value`(191)),
     KEY `idx_dim_site_type_date` (`site_id`, `dim_type`, `stat_date`),
     CONSTRAINT `fk_daily_dim_site` FOREIGN KEY (`site_id`) REFERENCES `sites` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -71,8 +71,22 @@ from/
    cp .env.example .env
    # Atau simpan rahasia di luar direktori web: ../from-secrets/local.php
    ```
-2. **Impor skema database:**
+2. **Impor skema database** (database harus sudah ada & memakai `utf8mb4`):
    ```bash
+   mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS from_analytics CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+   mysql -u root -p from_analytics < database/database.sql
+   # via phpMyAdmin: pilih database tujuan lebih dulu, lalu tab "Import" -> database/database.sql
+   ```
+
+   **Verifikasi hasil import** (memeriksa 20 tabel, seluruh kolom, foreign key, indeks unik roll-up, serta charset):
+   ```bash
+   php scripts/check_schema.php              # cek DDL + database aktif sesuai .env
+   php scripts/check_schema.php --ddl-only   # cek berkas DDL saja (tanpa koneksi)
+   ```
+
+   Jika import gagal di tengah jalan, buang state parsial lalu ulangi dari bersih:
+   ```bash
+   mysql -u root -p -e "DROP DATABASE from_analytics; CREATE DATABASE from_analytics CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
    mysql -u root -p from_analytics < database/database.sql
    ```
 3. **Atur DocumentRoot web server ke `public/`:**
@@ -153,13 +167,13 @@ Suite pengujian utama berjalan **offline** memakai database SQLite sekali-pakai 
 ```bash
 php tests/run_tests.php                 # seluruh suite (>= 180 assertion)
 php tests/run_tests.php --verbose       # tampilkan semua assertion
-php tests/run_tests.php --group=core    # core|plans|auth|sites|analytics|billing|monitoring|audits|settings
+php tests/run_tests.php --group=core    # schema|core|plans|auth|sites|analytics|billing|monitoring|audits|settings
 
 # di lingkungan tanpa PHP:
 node tools/php-wasm-runner.js cli tests/run_tests.php
 ```
 
-Cakupan: enkripsi AES-256-GCM & masking, blokir SSRF (IPv4/IPv6/metadata/redirect), matriks paket & Aturan Downgrade (Invariant #6), auth/API key read-only, CRUD domain & share link, roll-up + analitik + export CSV/`.xlsx`, idempotensi `payment_logs` & HMAC webhook billing, klasifikasi uptime + cooldown alert, analyzer SEO (`analyzeHtml`) dan grading header keamanan (A–F), serta batas seat tim.
+Cakupan: integritas skema (backtick berpasangan, prefix indeks, paritas kolom MySQL↔SQLite, tipe foreign key), enkripsi AES-256-GCM & masking, blokir SSRF (IPv4/IPv6/metadata/redirect), matriks paket & Aturan Downgrade (Invariant #6), auth/API key read-only, CRUD domain & share link, roll-up + analitik + export CSV/`.xlsx`, idempotensi `payment_logs` & HMAC webhook billing, klasifikasi uptime + cooldown alert, analyzer SEO (`analyzeHtml`) dan grading header keamanan (A–F), serta batas seat tim.
 
 Untuk menguji probe uptime/audit yang butuh target HTTP nyata, sediakan stub deterministik:
 
