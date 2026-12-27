@@ -241,7 +241,7 @@ final class BillingService
         string $signatureHeader,
         string $secretHeader
     ): array {
-        $configuredSecret = (string) Config::get('app.billing_webhook_secret', '');
+        $configuredSecret = (string) SettingsService::get('payment.webhook_secret', (string) Config::get('app.billing_webhook_secret', ''));
         if (!self::verifyWebhookAuth($rawBody, $signatureHeader, $secretHeader, $configuredSecret)) {
             throw new \RuntimeException('UNAUTHORIZED_WEBHOOK');
         }

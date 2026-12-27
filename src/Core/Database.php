@@ -13,6 +13,8 @@ final class Database
     private static ?PDO $pdo = null;
     private static string $driver = 'sqlite';
 
+    private static bool $migrationsChecked = false;
+
     public static function driver(): string
     {
         self::connect();
@@ -32,6 +34,7 @@ final class Database
     public static function connect(): PDO
     {
         if (self::$pdo !== null) {
+            self::applyMigrations();
             return self::$pdo;
         }
 
@@ -55,7 +58,7 @@ final class Database
                 self::$pdo = new PDO($dsn, $user, $pass, $options);
                 self::$pdo->exec("SET time_zone = '+00:00'");
                 self::$driver = 'mysql';
-                return self::$pdo;
+                return self::finishConnect();
             } catch (PDOException $e) {
                 // Only auto-fallback in non-production or when DB_AUTO_FALLBACK is true
                 if (Config::get('app.env') === 'production' && !getenv('DB_AUTO_FALLBACK_SQLITE')) {
@@ -75,12 +78,31 @@ final class Database
         self::$pdo->exec('PRAGMA busy_timeout = 5000');
         self::$pdo->exec('PRAGMA journal_mode = DELETE');
         self::$driver = 'sqlite';
-        return self::$pdo;
+        return self::finishConnect();
     }
 
     /**
-     * Ensure schema is initialized automatically for SQLite mode.
+     * Terapkan migrasi bertahap lalu kembalikan koneksi PDO.
      */
+    private static function finishConnect(): PDO
+    {
+        self::applyMigrations();
+        return self::$pdo;
+    }
+
+    private static function applyMigrations(): void
+    {
+        if (self::$migrationsChecked || self::$pdo === null) {
+            return;
+        }
+        self::$migrationsChecked = true;
+        try {
+            Migrations::ensure(self::$pdo, self::$driver);
+        } catch (\Throwable $e) {
+            Logger::warning('db', 'Incremental migration skipped', ['error' => $e->getMessage()]);
+        }
+    }
+
     public static function ensureInitialized(): void
     {
         $pdo = self::connect();

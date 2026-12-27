@@ -11,6 +11,7 @@ use From\Core\Security;
 /** @var array<string, mixed> $plan */
 /** @var array<string, mixed> $subscription */
 /** @var array<string, mixed> $usage */
+/** @var array<string, string> $paymentSettings */
 
 $ownerId = (int) ($user['tenant_owner_id'] ?? $user['id']);
 $csrfToken = Security::csrfToken();
@@ -206,8 +207,41 @@ $idr = static fn(int $n): string => $n === 0 ? 'Rp 0' : 'Rp ' . number_format($n
 <div class="grid gap-5 lg:grid-cols-3">
     <div class="from-card p-5 space-y-4">
         <h3 class="text-sm font-bold text-slate-900 dark:text-white">Konfirmasi Pembayaran Manual</h3>
+        <?php
+        $paymentEnabled = (string) ($paymentSettings['payment.enabled'] ?? '1') === '1';
+        $bankName = (string) ($paymentSettings['payment.bank_name'] ?? '');
+        $bankNumber = (string) ($paymentSettings['payment.bank_account_number'] ?? '');
+        $bankHolder = (string) ($paymentSettings['payment.bank_account_name'] ?? '');
+        $qrisUrl = (string) ($paymentSettings['payment.qris_image_url'] ?? '');
+        $instructions = (string) ($paymentSettings['payment.instructions'] ?? '');
+        ?>
+        <?php if (!$paymentEnabled): ?>
+            <div class="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+                Pembayaran manual sedang dinonaktifkan operator. Hubungi
+                <?= Security::e((string) ($paymentSettings['branding.support_email'] ?? 'dukungan')) ?> untuk upgrade paket.
+            </div>
+        <?php else: ?>
+            <div class="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800/60 dark:text-slate-300 space-y-1">
+                <?php if ($bankNumber !== ''): ?>
+                    <div>
+                        <span class="font-semibold"><?= Security::e($bankName !== '' ? $bankName : 'Transfer bank') ?>:</span>
+                        <span class="font-mono"><?= Security::e($bankNumber) ?></span>
+                        <?php if ($bankHolder !== ''): ?><span class="text-slate-400">a.n. <?= Security::e($bankHolder) ?></span><?php endif; ?>
+                    </div>
+                <?php endif; ?>
+                <?php if ($qrisUrl !== ''): ?>
+                    <div>QRIS: <a href="<?= Security::e($qrisUrl) ?>" target="_blank" rel="noopener" class="text-emerald-600 underline dark:text-emerald-400">buka gambar QRIS</a></div>
+                <?php endif; ?>
+                <?php if ($instructions !== ''): ?>
+                    <div class="whitespace-pre-line"><?= Security::e($instructions) ?></div>
+                <?php endif; ?>
+                <?php if ($bankNumber === '' && $qrisUrl === '' && $instructions === ''): ?>
+                    <div>Operator belum mengisi detail rekening. Hubungi dukungan sebelum mentransfer.</div>
+                <?php endif; ?>
+            </div>
+        <?php endif; ?>
         <p class="text-xs text-slate-500 dark:text-slate-400">
-            Catat bukti transfer manual (BCA / Mandiri / QRIS). Admin dapat memverifikasi untuk mengaktifkan paket secara instan.
+            Catat bukti transfer manual (bank / QRIS). Admin dapat memverifikasi untuk mengaktifkan paket secara instan.
         </p>
         <form id="manualPaymentForm" class="space-y-3 text-xs">
             <div>
@@ -229,7 +263,7 @@ $idr = static fn(int $n): string => $n === 0 ? 'Rp 0' : 'Rp ' . number_format($n
                 <label class="block font-medium mb-1">Catatan / Referensi Pengirim</label>
                 <input type="text" name="notes" placeholder="Contoh: a.n. Budi Santoso" class="from-input py-1.5 text-xs">
             </div>
-            <button type="submit" class="from-btn-primary text-xs w-full">Kirim Konfirmasi Pembayaran</button>
+            <button type="submit" class="from-btn-primary text-xs w-full" <?= $paymentEnabled ? '' : 'disabled' ?>>Kirim Konfirmasi Pembayaran</button>
         </form>
     </div>
 

@@ -98,9 +98,31 @@ final class CollectorService
         }
 
         // 5. Bot / Headless / Crawler filtering
+        // Bot tidak pernah masuk ke raw_events (agar metrik pengunjung bersih), tetapi bila
+        // opsi analytics.record_bots aktif, kunjungannya dicatat ringkas di tabel bot_hits
+        // supaya muncul pada laporan "Robots/Spiders".
         $userAgent = (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');
         $webdriver = !empty($body['wd']) || !empty($body['webdriver']);
         if (GeoService::isBot($userAgent, $webdriver)) {
+            if (SettingsService::recordBots()) {
+                try {
+                    $botPath = Security::normalizeUrl((string) ($body['p'] ?? $body['path'] ?? '/'))['clean_path'];
+                    Database::execute(
+                        'INSERT INTO bot_hits (site_id, bot_name, path, country_code, user_agent_family, created_at)
+                         VALUES (?, ?, ?, ?, ?, ?)',
+                        [
+                            $siteId,
+                            mb_substr(GeoService::botName($userAgent, $webdriver), 0, 64),
+                            mb_substr((string) $botPath, 0, 191),
+                            (string) (GeoService::resolve(Security::clientIp(), $_SERVER)['country_code'] ?? 'XX'),
+                            mb_substr((string) (GeoService::parseUserAgent($userAgent)['browser'] ?? 'Other'), 0, 64),
+                            Database::nowUtc(),
+                        ]
+                    );
+                } catch (\Throwable) {
+                    // Pengamatan bot bersifat best-effort: jangan gagalkan collector.
+                }
+            }
             Response::json([
                 'ok' => true,
                 'ignored' => true,
@@ -167,6 +189,7 @@ final class CollectorService
         // 10. Normalize referrer
         $rawReferrer = array_key_exists('r', $body) ? (string) $body['r'] : (string) ($body['referrer'] ?? '');
         $referrerDomain = Security::normalizeReferrer($rawReferrer, $registeredDomain);
+        $search = Security::parseSearchReferrer($rawReferrer);
 
         // 11. Invariant #1: Privacy Daily Rotating Visitor Hash (raw IP NEVER stored!)
         $todayUtc = gmdate('Y-m-d');
@@ -200,8 +223,8 @@ final class CollectorService
         // 14. Insert raw_events row (ZERO raw IP stored!)
         Database::execute(
             'INSERT INTO raw_events
-                (site_id, visitor_hash, session_id, event_type, event_name, path, referrer_domain, country_code, city, device_type, browser, os, utm_source, utm_medium, utm_campaign, duration_sec, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                (site_id, visitor_hash, session_id, event_type, event_name, path, referrer_domain, country_code, city, device_type, browser, os, search_engine, search_query, utm_source, utm_medium, utm_campaign, duration_sec, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [
                 $siteId,
                 $visitorHash,
@@ -215,6 +238,8 @@ final class CollectorService
                 $uaInfo['device_type'],
                 $uaInfo['browser'],
                 $uaInfo['os'],
+                $search['engine'],
+                $search['query'],
                 $utmSource,
                 $utmMedium,
                 $utmCampaign,

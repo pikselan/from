@@ -3,14 +3,21 @@
 declare(strict_types=1);
 
 use From\Core\Security;
+use From\Services\SettingsService;
+
+$appName = SettingsService::appName();
 /** @var string $token @var ?string $error */
 ?>
 <!DOCTYPE html>
 <html lang="id" class="h-full">
 <head>
     <meta charset="UTF-8">
+    <link rel="icon" href="/favicon.ico" sizes="32x32">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Set Password Baru — From Analytics</title>
+    <title>Set Password Baru — <?= Security::e($appName) ?> Analytics</title>
     <script>(function(){try{if(localStorage.getItem('from_theme')==='dark')document.documentElement.classList.add('dark');}catch(e){}})();</script>
     <link rel="stylesheet" href="/assets/css/app.css">
 </head>

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use From\Core\Security;
+use From\Services\SettingsService;
 
 /** @var array<string, mixed> $user */
 /** @var string $activeNav */
@@ -10,21 +11,27 @@ use From\Core\Security;
 /** @var string $pageContent */
 /** @var string $csrfToken */
 
+$appName = SettingsService::appName();
 $adminNav = [
     'overview' => ['label' => 'Ringkasan', 'href' => '/admin'],
     'users' => ['label' => 'Pengguna', 'href' => '/admin/users'],
     'sites' => ['label' => 'Domain', 'href' => '/admin/sites'],
     'payments' => ['label' => 'Pembayaran', 'href' => '/admin/payments'],
     'audit' => ['label' => 'Audit Log', 'href' => '/admin/audit'],
+    'settings' => ['label' => 'Konfigurasi', 'href' => '/admin/settings'],
 ];
 ?>
 <!DOCTYPE html>
 <html lang="id" class="h-full">
 <head>
     <meta charset="UTF-8">
+    <link rel="icon" href="/favicon.ico" sizes="32x32">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
-    <title><?= Security::e($pageTitle) ?> — From Admin</title>
+    <title><?= Security::e($pageTitle) ?> — <?= Security::e($appName) ?> Admin</title>
     <script>
         (function () {
             try {
@@ -45,7 +52,7 @@ $adminNav = [
                 <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </span>
             <span class="leading-tight">
-                <span class="block text-sm font-bold tracking-tight text-slate-900 dark:text-white">From Admin</span>
+                <span class="block text-sm font-bold tracking-tight text-slate-900 dark:text-white"><?= Security::e($appName) ?> Admin</span>
                 <span class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Superadmin Console</span>
             </span>
         </a>

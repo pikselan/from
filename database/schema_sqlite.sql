@@ -128,6 +128,8 @@ CREATE TABLE IF NOT EXISTS raw_events (
     device_type TEXT NOT NULL DEFAULT 'desktop' CHECK (device_type IN ('desktop','mobile','tablet')),
     browser TEXT NOT NULL DEFAULT 'Other',
     os TEXT NOT NULL DEFAULT 'Other',
+    search_engine TEXT,
+    search_query TEXT,
     utm_source TEXT NULL,
     utm_medium TEXT NULL,
     utm_campaign TEXT NULL,
@@ -309,4 +311,24 @@ CREATE TABLE IF NOT EXISTS cron_state (
     last_run_at TEXT NULL,
     last_status TEXT NOT NULL DEFAULT 'never',
     last_meta_json TEXT NULL
+);
+
+CREATE TABLE IF NOT EXISTS bot_hits (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    site_id INTEGER NOT NULL,
+    bot_name TEXT NOT NULL DEFAULT 'Unknown bot',
+    path TEXT NOT NULL DEFAULT '/',
+    country_code TEXT NOT NULL DEFAULT 'XX',
+    user_agent_family TEXT NOT NULL DEFAULT 'Other',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (site_id) REFERENCES sites (id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS app_settings (
+    setting_key TEXT PRIMARY KEY,
+    setting_value TEXT,
+    is_secret INTEGER NOT NULL DEFAULT 0,
+    updated_by INTEGER,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (updated_by) REFERENCES users (id) ON DELETE SET NULL
 );

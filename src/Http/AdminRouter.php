@@ -7,6 +7,7 @@ namespace From\Http;
 use From\Core\Security;
 use From\Services\AdminService;
 use From\Services\AuthService;
+use From\Services\SettingsService;
 
 /**
  * AdminRouter — server-rendered superadmin back-office (/admin/*).
@@ -26,6 +27,16 @@ final class AdminRouter
             header('Location: /login?next=' . rawurlencode($uriPath));
             exit;
         }
+        if (!SettingsService::adminIpAllowed(Security::clientIp())) {
+            self::renderPage('admin/error.php', [
+                'user' => $user,
+                'activeNav' => '',
+                'pageTitle' => 'IP Tidak Diizinkan',
+                'message' => 'Alamat IP ' . Security::maskIp(Security::clientIp()) . ' tidak ada di allowlist panel admin. '
+                    . 'Perbarui lewat scripts/make_admin.php atau setting security.admin_ip_allowlist.',
+            ], 403);
+            return;
+        }
         if (!AuthService::isAdmin($user)) {
             self::renderPage('admin/forbidden.php', [
                 'user' => $user,
@@ -43,7 +54,7 @@ final class AdminRouter
 
         try {
             if ($method === 'POST') {
-                self::handlePost($user, $section, $id, $action);
+                self::handlePost($user, $segments);
                 return;
             }
             self::handleGet($user, $section, $id);
@@ -124,6 +135,7 @@ final class AdminRouter
             case 'payments':
                 $filters = [
                     'status' => (string) ($_GET['status'] ?? ''),
+                    'q' => (string) ($_GET['q'] ?? ''),
                     'page' => (int) ($_GET['page'] ?? 1),
                 ];
                 self::renderPage('admin/payments.php', [
@@ -151,6 +163,18 @@ final class AdminRouter
                 ]);
                 return;
 
+            case 'settings':
+                self::renderPage('admin/settings.php', [
+                    'user' => $user,
+                    'activeNav' => 'settings',
+                    'pageTitle' => 'Konfigurasi Aplikasi',
+                    'groups' => SettingsService::grouped(),
+                    'values' => SettingsService::all(false),
+                    'savedSecrets' => SettingsService::savedSecrets(),
+                    'flash' => self::takeFlash(),
+                ]);
+                return;
+
             case 'overview':
             default:
                 self::renderPage('admin/overview.php', [
@@ -166,16 +190,60 @@ final class AdminRouter
 
     /**
      * @param array<string, mixed> $user
+     * @param list<string> $segments
      */
-    private static function handlePost(array $user, string $section, int $id, string $action): void
+    private static function handlePost(array $user, array $segments): void
     {
         $adminId = (int) $user['id'];
+        $section = $segments[0] ?? '';
+        $id = (int) ($segments[1] ?? 0);
+        $action = $segments[2] ?? '';
         $back = '/admin/' . $section . ($id > 0 ? '/' . $id : '');
 
         if (!Security::verifyCsrf((string) ($_POST['_csrf'] ?? ''))) {
             self::flash('error', 'Token CSRF tidak valid atau kedaluwarsa. Muat ulang halaman lalu coba lagi.');
-            self::redirect($back);
+            self::redirect('/admin/' . $section);
         }
+
+        // Konfigurasi aplikasi (branding, pembayaran, analitik, notifikasi, keamanan)
+        if ($section === 'settings') {
+            $result = SettingsService::save($_POST, $adminId);
+            if (!$result['ok']) {
+                self::flash('error', implode(' ', $result['errors']));
+            } elseif ($result['changed'] === []) {
+                self::flash('ok', 'Tidak ada perubahan yang perlu disimpan.');
+            } else {
+                self::flash('ok', count($result['changed']) . ' pengaturan disimpan.');
+            }
+            self::redirect('/admin/settings');
+        }
+
+        // Pembayaran: pencatatan manual & verifikasi
+        if ($section === 'payments') {
+            $second = $segments[1] ?? '';
+            if ($second === 'create') {
+                $result = AdminService::createPayment($adminId, $_POST);
+                self::flash(
+                    $result['ok'] ? 'ok' : 'error',
+                    $result['ok']
+                        ? 'Pembayaran ' . (string) ($result['payment']['reference_id'] ?? '') . ' berhasil dicatat.'
+                        : (string) ($result['error'] ?? 'Gagal mencatat pembayaran.')
+                );
+                self::redirect('/admin/payments');
+            }
+            $paymentId = (int) $second;
+            if ($paymentId > 0 && in_array($action, ['paid', 'pending', 'failed'], true)) {
+                $result = AdminService::setPaymentStatus($adminId, $paymentId, $action);
+                self::flash(
+                    $result['ok'] ? 'ok' : 'error',
+                    $result['ok'] ? 'Status pembayaran diperbarui menjadi ' . $action . '.' : (string) ($result['error'] ?? 'Gagal memperbarui pembayaran.')
+                );
+                self::redirect('/admin/payments');
+            }
+            self::flash('error', 'Aksi pembayaran tidak dikenal.');
+            self::redirect('/admin/payments');
+        }
+
         if ($id <= 0) {
             self::flash('error', 'Aksi tidak valid: ID tidak ditemukan.');
             self::redirect('/admin/' . $section);

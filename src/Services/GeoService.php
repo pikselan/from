@@ -180,6 +180,61 @@ final class GeoService
     }
 
     /**
+     * Nama robot/crawler yang mudah dibaca dari User-Agent (untuk laporan "Robots/Spiders").
+     */
+    public static function botName(string $ua, bool $webdriver = false): string
+    {
+        $trimmed = trim($ua);
+        $known = [
+            'Googlebot' => '/googlebot|google-?inspectiontool|mediapartners-google|adsbot-google/i',
+            'Bingbot' => '/bingbot|bingpreview|msnbot/i',
+            'YandexBot' => '/yandex(bot)?/i',
+            'Baidu Spider' => '/baiduspider|bytespider/i',
+            'DuckDuckBot' => '/duckduckbot/i',
+            'AhrefsBot' => '/ahrefs/i',
+            'SemrushBot' => '/semrush/i',
+            'MJ12bot' => '/mj12/i',
+            'DotBot' => '/dotbot/i',
+            'GPTBot (OpenAI)' => '/gptbot|chatgpt-user|oai-searchbot/i',
+            'ClaudeBot (Anthropic)' => '/claudebot|anthropic-ai|claude-web/i',
+            'CCBot (Common Crawl)' => '/ccbot/i',
+            'Applebot' => '/applebot/i',
+            'Facebook Crawler' => '/facebookexternalhit|facebookcatalog/i',
+            'LinkedInBot' => '/linkedinbot/i',
+            'Twitterbot' => '/twitterbot/i',
+            'Uptime Robot' => '/uptimerobot/i',
+            'Pingdom' => '/pingdom/i',
+            'StatusCake' => '/statuscake/i',
+            'Lighthouse' => '/lighthouse|pagespeed/i',
+            'Headless Chrome' => '/headlesschrome|headless/i',
+            'PhantomJS' => '/phantomjs/i',
+            'Selenium' => '/selenium/i',
+            'Puppeteer' => '/puppeteer/i',
+            'Playwright' => '/playwright/i',
+            'curl' => '/curl\//i',
+            'wget' => '/wget\//i',
+            'Python requests' => '/python-requests|python-urllib|aiohttp/i',
+            'Go HTTP client' => '/go-http-client/i',
+            'Java HTTP client' => '/java\/|okhttp|httpclient/i',
+            'Node fetch/axios' => '/node-fetch|axios\//i',
+            'Scrapy' => '/scrapy/i',
+            'Generic bot' => '/bot|crawl|spider|slurp/i',
+        ];
+        if ($webdriver) {
+            return 'Headless (webdriver)';
+        }
+        if ($trimmed === '' || strlen($trimmed) < 8) {
+            return 'Unknown client';
+        }
+        foreach ($known as $name => $pattern) {
+            if (preg_match($pattern, $trimmed) === 1) {
+                return $name;
+            }
+        }
+        return 'Other bot';
+    }
+
+    /**
      * Lookup IP in MaxMind .mmdb file using either Composer MaxMind\Db\Reader or built-in pure-PHP MMDB reader.
      * @return array<string, mixed>|null
      */

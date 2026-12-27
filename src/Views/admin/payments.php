@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use From\Core\Security;
 
-/** @var array{status: string, page: int} $filters */
+/** @var array{status: string, q: string, page: int} $filters */
 /** @var array{rows: list<array<string, mixed>>, total: int, page: int, pages: int, per_page: int, summary: array<string, int>} $result */
 /** @var array{type: string, message: string}|null $flash */
 /** @var string $csrfToken */
@@ -35,6 +35,10 @@ $num = static fn(int|string $n): string => number_format((int) $n, 0, ',', '.');
                     <option value="<?= $statusCode ?>" <?= $filters['status'] === $statusCode ? 'selected' : '' ?>><?= ucfirst($statusCode) ?></option>
                 <?php endforeach; ?>
             </select>
+        </div>
+        <div>
+            <label for="q" class="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Cari</label>
+            <input id="q" type="search" name="q" value="<?= Security::e($filters['q'] ?? '') ?>" placeholder="referensi / email" class="from-input py-1.5 text-xs">
         </div>
         <button type="submit" class="from-btn-primary py-1.5 text-xs">Terapkan</button>
         <a href="/admin/payments" class="from-btn-secondary py-1.5 text-xs">Reset</a>
@@ -69,12 +73,13 @@ $num = static fn(int|string $n): string => number_format((int) $n, 0, ',', '.');
             <th class="py-2 pr-3">Metode</th>
             <th class="py-2 pr-3">Nominal</th>
             <th class="py-2 pr-3">Status</th>
-            <th class="py-2">Tanggal</th>
+            <th class="py-2 pr-3">Tanggal</th>
+            <th class="py-2">Aksi</th>
         </tr>
         </thead>
         <tbody class="divide-y divide-slate-100 dark:divide-slate-800/70">
         <?php if ($result['rows'] === []): ?>
-            <tr><td colspan="7" class="py-6 text-center text-slate-500 dark:text-slate-400">Belum ada transaksi.</td></tr>
+            <tr><td colspan="8" class="py-6 text-center text-slate-500 dark:text-slate-400">Belum ada transaksi.</td></tr>
         <?php endif; ?>
         <?php foreach ($result['rows'] as $row): ?>
             <?php $statusValue = (string) $row['status']; ?>
@@ -99,9 +104,86 @@ $num = static fn(int|string $n): string => number_format((int) $n, 0, ',', '.');
                         <?= Security::e($statusValue) ?>
                     </span>
                 </td>
-                <td class="py-2.5 text-slate-500 dark:text-slate-400"><?= Security::e((string) $row['created_at']) ?></td>
+                <td class="py-2.5 pr-3 text-slate-500 dark:text-slate-400"><?= Security::e((string) $row['created_at']) ?></td>
+                <td class="py-2.5">
+                    <div class="flex flex-wrap items-center gap-1">
+                        <?php if ($statusValue !== 'paid'): ?>
+                            <form method="post" action="/admin/payments/<?= (int) $row['id'] ?>/paid" class="inline">
+                                <input type="hidden" name="_csrf" value="<?= Security::e($csrfToken) ?>">
+                                <button type="submit" class="from-btn-primary py-1 text-[11px]">Tandai lunas</button>
+                            </form>
+                        <?php endif; ?>
+                        <?php if ($statusValue !== 'pending'): ?>
+                            <form method="post" action="/admin/payments/<?= (int) $row['id'] ?>/pending" class="inline">
+                                <input type="hidden" name="_csrf" value="<?= Security::e($csrfToken) ?>">
+                                <button type="submit" class="from-btn-secondary py-1 text-[11px]">Pending</button>
+                            </form>
+                        <?php endif; ?>
+                        <?php if ($statusValue !== 'failed'): ?>
+                            <form method="post" action="/admin/payments/<?= (int) $row['id'] ?>/failed" class="inline">
+                                <input type="hidden" name="_csrf" value="<?= Security::e($csrfToken) ?>">
+                                <button type="submit" class="from-btn-danger py-1 text-[11px]">Gagal</button>
+                            </form>
+                        <?php endif; ?>
+                    </div>
+                </td>
             </tr>
         <?php endforeach; ?>
         </tbody>
     </table>
 </div>
+
+<section class="from-card mt-4 p-4">
+    <h2 class="mb-1 text-sm font-semibold text-slate-900 dark:text-white">Catat pembayaran manual</h2>
+    <p class="mb-3 text-[11px] text-slate-500 dark:text-slate-400">
+        Untuk transfer bank / QRIS yang dikonfirmasi lewat WhatsApp atau email. Status <em>lunas</em> otomatis
+        mengaktifkan paket tenant bila opsi <code>payment.auto_activate_on_paid</code> menyala.
+    </p>
+    <form method="post" action="/admin/payments/create" class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <input type="hidden" name="_csrf" value="<?= Security::e($csrfToken) ?>">
+        <div>
+            <label class="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500" for="pay-email">Email tenant</label>
+            <input id="pay-email" type="email" name="user_email" required placeholder="tenant@domain.com" class="from-input w-full py-1.5 text-xs">
+        </div>
+        <div>
+            <label class="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500" for="pay-plan">Paket</label>
+            <select id="pay-plan" name="plan_code" class="from-input py-1.5 text-xs">
+                <option value="starter">Starter</option>
+                <option value="premium">Premium</option>
+                <option value="free">Free (tanpa biaya)</option>
+            </select>
+        </div>
+        <div>
+            <label class="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500" for="pay-amount">Nominal (0 = harga paket)</label>
+            <input id="pay-amount" type="number" name="amount" min="0" step="1000" value="0" class="from-input w-full py-1.5 text-xs">
+        </div>
+        <div>
+            <label class="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500" for="pay-method">Metode</label>
+            <select id="pay-method" name="payment_method" class="from-input py-1.5 text-xs">
+                <option value="manual_transfer">Transfer bank</option>
+                <option value="qris_manual">QRIS</option>
+                <option value="ewallet">E-wallet</option>
+                <option value="cash">Tunai</option>
+            </select>
+        </div>
+        <div>
+            <label class="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500" for="pay-ref">Referensi</label>
+            <input id="pay-ref" type="text" name="reference_id" maxlength="100" placeholder="opsional, unik" class="from-input w-full py-1.5 text-xs">
+        </div>
+        <div>
+            <label class="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500" for="pay-status">Status</label>
+            <select id="pay-status" name="status" class="from-input py-1.5 text-xs">
+                <option value="paid">Lunas (aktifkan paket)</option>
+                <option value="pending">Pending (menunggu verifikasi)</option>
+                <option value="failed">Gagal</option>
+            </select>
+        </div>
+        <div class="sm:col-span-2 lg:col-span-2">
+            <label class="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500" for="pay-notes">Catatan</label>
+            <input id="pay-notes" type="text" name="notes" maxlength="250" placeholder="mis. transfer BCA 27 Des 2026, bukti via WhatsApp" class="from-input w-full py-1.5 text-xs">
+        </div>
+        <div class="flex items-end">
+            <button type="submit" class="from-btn-primary py-1.5 text-xs">Simpan pembayaran</button>
+        </div>
+    </form>
+</section>

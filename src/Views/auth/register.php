@@ -3,14 +3,21 @@
 declare(strict_types=1);
 
 use From\Core\Security;
+use From\Services\SettingsService;
+
+$appName = SettingsService::appName();
 /** @var ?string $error @var string $name @var string $email @var string $plan */
 ?>
 <!DOCTYPE html>
 <html lang="id" class="h-full">
 <head>
     <meta charset="UTF-8">
+    <link rel="icon" href="/favicon.ico" sizes="32x32">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Daftar — From Analytics</title>
+    <title>Daftar — <?= Security::e($appName) ?> Analytics</title>
     <script>(function(){try{if(localStorage.getItem('from_theme')==='dark')document.documentElement.classList.add('dark');}catch(e){}})();</script>
     <link rel="stylesheet" href="/assets/css/app.css">
 </head>
@@ -21,7 +28,7 @@ use From\Core\Security;
                 <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-600 text-white font-bold dark:bg-emerald-500 dark:text-slate-950">
                     <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M4 19V5h14M4 12h10" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 </span>
-                <span class="text-xl font-bold text-slate-900 dark:text-white">From</span>
+                <span class="text-xl font-bold text-slate-900 dark:text-white"><?= Security::e($appName) ?></span>
             </a>
             <h1 class="mt-4 text-2xl font-bold text-slate-900 dark:text-white">Buat Akun From</h1>
             <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">Langsung aktif dalam 10 detik, tanpa kartu kredit</p>

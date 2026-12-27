@@ -84,6 +84,9 @@ try {
             break;
 
         case 'submit_manual_payment':
+            if (!\From\Services\SettingsService::paymentEnabled()) {
+                Response::error('PAYMENT_DISABLED', 'Pembayaran manual sedang dinonaktifkan oleh operator.', 403);
+            }
             $planCode = strtolower(trim((string) ($body['plan_code'] ?? 'starter')));
             $plans = Config::plans();
             if (!isset($plans[$planCode]) || $planCode === 'free') {

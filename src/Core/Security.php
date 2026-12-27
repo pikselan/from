@@ -301,6 +301,59 @@ final class Security
     }
 
     /**
+     * Deteksi mesin pencari & ekstrak kata kunci dari URL referrer (laporan
+     * "Search Keyphrases" / "Search Keywords"). URL penuh tidak disimpan.
+     * @return array{engine: ?string, query: ?string}
+     */
+    public static function parseSearchReferrer(string $referrerUrl): array
+    {
+        if ($referrerUrl === '' || !str_contains($referrerUrl, '?')) {
+            return ['engine' => null, 'query' => null];
+        }
+        $parts = parse_url($referrerUrl);
+        if (!is_array($parts) || empty($parts['host'])) {
+            return ['engine' => null, 'query' => null];
+        }
+        $host = strtolower((string) $parts['host']);
+        $engines = [
+            'google' => '/^(www\.)?google\./',
+            'bing' => '/^(www\.)?bing\.com$/',
+            'yahoo' => '/^(search\.)?yahoo\./',
+            'yandex' => '/^(www\.)?yandex\./',
+            'duckduckgo' => '/^(html\.)?duckduckgo\.com$/',
+            'baidu' => '/^(www\.)?baidu\.com$/',
+            'ecosia' => '/^(www\.)?ecosia\.org$/',
+            'brave' => '/^search\.brave\.com$/',
+            'startpage' => '/^(www\.)?startpage\.com$/',
+            'naver' => '/^(search\.)?naver\.com$/',
+            'seznam' => '/^(search\.)?seznam\.cz$/',
+            'qwant' => '/^(www\.)?qwant\.com$/',
+            'ask' => '/^(www\.)?ask\.com$/',
+        ];
+        $engine = null;
+        foreach ($engines as $name => $pattern) {
+            if (preg_match($pattern, $host) === 1) {
+                $engine = $name;
+                break;
+            }
+        }
+        if ($engine === null) {
+            return ['engine' => null, 'query' => null];
+        }
+        parse_str((string) ($parts['query'] ?? ''), $query);
+        $keys = $engine === 'yandex' ? ['text', 'q'] : ['q', 'p', 'query', 'wd', 'text', 'k'];
+        foreach ($keys as $key) {
+            if (isset($query[$key]) && is_string($query[$key])) {
+                $value = trim((string) preg_replace('/\s+/u', ' ', $query[$key]));
+                if ($value !== '') {
+                    return ['engine' => $engine, 'query' => mb_substr($value, 0, 191)];
+                }
+            }
+        }
+        return ['engine' => $engine, 'query' => null];
+    }
+
+    /**
      * Normalize referrer URL into clean domain name (or 'Direct').
      */
     public static function normalizeReferrer(?string $referrer, string $siteDomain): string

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use From\Core\Security;
+use From\Services\SettingsService;
 use From\Services\AnalyticsService;
 
 /** @var array<string, mixed> $share */
@@ -36,8 +37,12 @@ $renderSimpleList = static function (array $items, string $emptyText): void {
 <html lang="id" class="h-full">
 <head>
     <meta charset="UTF-8">
+    <link rel="icon" href="/favicon.ico" sizes="32x32">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Statistik Publik <?= Security::e((string) $site['domain']) ?> — From Analytics</title>
+    <title>Statistik Publik <?= Security::e((string) $site['domain']) ?> — <?= Security::e(SettingsService::appName()) ?> Analytics</title>
     <link rel="stylesheet" href="/assets/css/app.css">
 </head>
 <body class="min-h-full font-sans antialiased bg-slate-50 text-slate-900 dark:bg-[#0b1210] dark:text-slate-100">

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use From\Core\Security;
+use From\Services\SettingsService;
 
 /** @var string $siteKey */
 /** @var string $domainLabel */
@@ -18,8 +19,12 @@ $isLoggedIn = !empty($_SESSION['user_id']);
 <html lang="id" class="h-full">
 <head>
     <meta charset="UTF-8">
+    <link rel="icon" href="/favicon.ico" sizes="32x32">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Live Tracking Tester — From Analytics</title>
+    <title>Live Tracking Tester — <?= Security::e(SettingsService::appName()) ?> Analytics</title>
     <script>
         (function () {
             try {
@@ -41,7 +46,7 @@ $isLoggedIn = !empty($_SESSION['user_id']);
             <div class="flex items-center gap-3">
                 <a href="/" class="flex items-center gap-2">
                     <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white font-bold">F</span>
-                    <span class="font-bold text-slate-900 dark:text-white">From</span>
+                    <span class="font-bold text-slate-900 dark:text-white"><?= Security::e(SettingsService::appName()) ?></span>
                 </a>
                 <span class="text-slate-300 dark:text-slate-700">/</span>
                 <span class="text-sm font-medium text-slate-600 dark:text-slate-300">Live Tracking Tester (Fase 2)</span>

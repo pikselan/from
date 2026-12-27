@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 use From\Core\Config;
 use From\Core\Security;
+use From\Services\SettingsService;
+
+$appName = SettingsService::appName();
 
 $plans = Config::plans();
 $isLoggedIn = !empty($currentUser);
@@ -12,8 +15,12 @@ $isLoggedIn = !empty($currentUser);
 <html lang="id" class="h-full">
 <head>
     <meta charset="UTF-8">
+    <link rel="icon" href="/favicon.ico" sizes="32x32">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>From — Privacy-First Web Analytics, SEO, Security & Uptime Monitor</title>
+    <title><?= Security::e($appName) ?> — Privacy-First Web Analytics, SEO, Security & Uptime Monitor</title>
     <meta name="description" content="Platform SaaS analitik web privacy-first dengan snippet < 2KB, SEO diagnostic lite, security header & TLS hygiene, serta uptime monitor dalam satu dashboard.">
     <script>
         (function () {
@@ -32,7 +39,7 @@ $isLoggedIn = !empty($currentUser);
                 <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white font-bold shadow-sm dark:bg-emerald-500 dark:text-slate-950">
                     <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M4 19V5h14M4 12h10" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 </span>
-                <span class="text-lg font-bold tracking-tight text-slate-900 dark:text-white">From</span>
+                <span class="text-lg font-bold tracking-tight text-slate-900 dark:text-white"><?= Security::e($appName) ?></span>
                 <span class="from-badge bg-emerald-50 text-emerald-700 border border-emerald-200/70 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800">Privacy-First</span>
             </a>
             <nav class="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600 dark:text-slate-300">

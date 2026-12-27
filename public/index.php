@@ -272,7 +272,8 @@ if ($uriPath === '/app' || str_starts_with($uriPath, '/app/') || $routeParam ===
     $plan = $user['billing']['plan'];
     $subscription = $user['billing']['subscription'];
     $usage = $user['billing']['usage'];
-    $appUrl = rtrim((string) Config::get('app.url'), '/');
+    $appUrl = \From\Services\SettingsService::appUrl();
+    $paymentSettings = \From\Services\SettingsService::payment();
 
     // Render active dashboard section inside layout
     ob_start();
@@ -309,9 +310,34 @@ if ($uriPath === '/app' || str_starts_with($uriPath, '/app/') || $routeParam ===
             $renderView('dashboard/uptime.php', ['user' => $user, 'sites' => $sites, 'activeSite' => $activeSite, 'plan' => $plan]);
             break;
 
+        case 'reports':
+            $pageTitle = 'Laporan Lengkap';
+            $reportYear = (int) ($_GET['year'] ?? gmdate('Y'));
+            $reportMonth = (int) ($_GET['month'] ?? gmdate('n'));
+            if ($reportMonth < 1 || $reportMonth > 12) {
+                $reportMonth = (int) gmdate('n');
+            }
+            $reportSiteId = $activeSite !== null ? (int) $activeSite['id'] : 0;
+            $renderView('dashboard/reports.php', [
+                'user' => $user,
+                'sites' => $sites,
+                'activeSite' => $activeSite,
+                'plan' => $plan,
+                'report' => \From\Services\ReportService::build($reportSiteId, $reportYear, $reportMonth, (string) ($plan['code'] ?? 'free')),
+                'reportYears' => \From\Services\ReportService::availableYears($reportSiteId),
+            ]);
+            break;
+
         case 'billing':
             $pageTitle = 'Billing, Kuota & Paket';
-            $renderView('dashboard/billing.php', ['user' => $user, 'sites' => $sites, 'plan' => $plan, 'subscription' => $subscription, 'usage' => $usage]);
+            $renderView('dashboard/billing.php', [
+                'user' => $user,
+                'sites' => $sites,
+                'plan' => $plan,
+                'subscription' => $subscription,
+                'usage' => $usage,
+                'paymentSettings' => $paymentSettings,
+            ]);
             break;
 
         case 'settings':

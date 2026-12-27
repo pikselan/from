@@ -105,12 +105,18 @@ $utmMediums = [null, null, 'cpc', 'email', 'social', 'launch'];
 $utmCampaigns = [null, null, 'akhir-tahun', 'rilis-awal', 'privasi-2026', 'launch-id'];
 
 $insertRaw = Database::pdo()->prepare(
-    'INSERT INTO raw_events (site_id, visitor_hash, session_id, event_type, event_name, path, referrer_domain, country_code, city, device_type, browser, os, utm_source, utm_medium, utm_campaign, duration_sec, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    'INSERT INTO raw_events (site_id, visitor_hash, session_id, event_type, event_name, path, referrer_domain, country_code, city, device_type, browser, os, search_engine, search_query, utm_source, utm_medium, utm_campaign, duration_sec, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
 );
 
+$searchPhrases = [
+    'analytics tanpa cookie', 'alternatif google analytics', 'privacy analytics self hosted',
+    'cara pasang snippet tracking', 'web analytics murah indonesia', 'monitoring uptime website',
+    'cek security header website', 'seo audit tool gratis', 'tracking tanpa gdpr',
+];
+$botHits = [];
 $insertRawForSite = function (int $siteId, int $daysBack, int $eventsPerDay) use (
-    $insertRaw, $pages, $referrers, $countries, $devices, $browsers, $oses, $utmSources, $utmMediums, $utmCampaigns
+    $insertRaw, $pages, $referrers, $countries, $devices, $browsers, $oses, $utmSources, $utmMediums, $utmCampaigns, $searchPhrases
 ): void {
     $baseTs = time() - ($daysBack * 86400);
     for ($i = 0; $i < $eventsPerDay; $i++) {
@@ -136,7 +142,14 @@ $insertRawForSite = function (int $siteId, int $daysBack, int $eventsPerDay) use
         $uMed = $utmMediums[$uIdx];
         $uCmp = $utmCampaigns[$uIdx];
         $dur = random_int(8, 165);
-        $insertRaw->execute([$siteId, $vHash, $sid, 'pageview', null, $page, $ref, $geo[0], $geo[1], $dev, $br, $os, $uSrc, $uMed, $uCmp, $dur, $dtUtc]);
+        // ~25% kunjungan datang dari mesin pencari (untuk laporan keyphrases/keywords)
+        $searchEngine = null;
+        $searchQuery = null;
+        if (in_array($ref, ['google.com', 'google.co.id', 'bing.com', 'duckduckgo.com', 'yahoo.com'], true) && random_int(1, 100) <= 70) {
+            $searchEngine = str_starts_with($ref, 'google') ? 'google' : explode('.', $ref)[0];
+            $searchQuery = $searchPhrases[array_rand($searchPhrases)];
+        }
+        $insertRaw->execute([$siteId, $vHash, $sid, 'pageview', null, $page, $ref, $geo[0], $geo[1], $dev, $br, $os, $searchEngine, $searchQuery, $uSrc, $uMed, $uCmp, $dur, $dtUtc]);
     }
 };
 
@@ -150,11 +163,39 @@ for ($d = 13; $d >= 0; $d--) {
 for ($k = 0; $k < 4; $k++) {
     $ts = gmdate('Y-m-d H:i:s', time() - random_int(600, 14400));
     $vh = Security::dailyVisitorHash('198.51.100.' . ($k + 1), 'Mozilla/5.0', $site1Id, gmdate('Y-m-d'));
-    $insertRaw->execute([$site1Id, $vh, 'sess_404_' . $k, '404', null, '/halaman-lama-404', 'google.com', 'ID', 'Jakarta', 'mobile', 'Chrome', 'Android', null, null, null, 0, $ts]);
+    $insertRaw->execute([$site1Id, $vh, 'sess_404_' . $k, '404', null, '/halaman-lama-404', 'google.com', 'ID', 'Jakarta', 'mobile', 'Chrome', 'Android', null, null, null, null, null, 0, $ts]);
 }
 $vhEv = Security::dailyVisitorHash('203.0.113.50', 'Mozilla/5.0', $site1Id, gmdate('Y-m-d'));
-$insertRaw->execute([$site1Id, $vhEv, 'sess_ev_1', 'custom', 'signup_click', '/harga', 'Direct', 'ID', 'Jakarta', 'desktop', 'Chrome', 'Windows', 'google', 'cpc', 'akhir-tahun', 0, gmdate('Y-m-d H:i:s', time() - 1200)]);
-$insertRaw->execute([$site1Id, $vhEv, 'sess_ev_1', 'custom', 'snippet_copied', '/docs/snippet', 'github.com', 'SG', 'Singapore', 'desktop', 'Firefox', 'Linux', null, null, null, 0, gmdate('Y-m-d H:i:s', time() - 600)]);
+$insertRaw->execute([$site1Id, $vhEv, 'sess_ev_1', 'custom', 'signup_click', '/harga', 'Direct', 'ID', 'Jakarta', 'desktop', 'Chrome', 'Windows', null, null, 'google', 'cpc', 'akhir-tahun', 0, gmdate('Y-m-d H:i:s', time() - 1200)]);
+$insertRaw->execute([$site1Id, $vhEv, 'sess_ev_1', 'custom', 'snippet_copied', '/docs/snippet', 'github.com', 'SG', 'Singapore', 'desktop', 'Firefox', 'Linux', null, null, null, null, null, 0, gmdate('Y-m-d H:i:s', time() - 600)]);
+
+// 3b. Kunjungan bot/crawler (tabel terpisah, tidak memengaruhi metrik pengunjung)
+$botSamples = [
+    ['Googlebot', '/', 'US'],
+    ['Googlebot', '/harga', 'US'],
+    ['Bingbot', '/', 'US'],
+    ['GPTBot (OpenAI)', '/docs/snippet', 'US'],
+    ['ClaudeBot (Anthropic)', '/', 'US'],
+    ['AhrefsBot', '/blog/analytics-privasi', 'SG'],
+    ['SemrushBot', '/', 'DE'],
+    ['Uptime Robot', '/health', 'US'],
+    ['curl', '/api/collect.php', 'ID'],
+];
+foreach ($botSamples as $index => $bot) {
+    for ($repeat = 0; $repeat < random_int(2, 6); $repeat++) {
+        Database::execute(
+            'INSERT INTO bot_hits (site_id, bot_name, path, country_code, user_agent_family, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+            [
+                $site1Id,
+                $bot[0],
+                $bot[1],
+                $bot[2],
+                'Bot',
+                gmdate('Y-m-d H:i:s', time() - random_int(600, 13 * 86400) - $index * 60),
+            ]
+        );
+    }
+}
 
 // Run real rollup engine so daily_site_stats & daily_dimension_stats are populated identically to production!
 if (class_exists(\From\Services\AnalyticsService::class)) {

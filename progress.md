@@ -147,3 +147,40 @@ Status Legenda: `[ ]` Belum mulai | `[-]` Sedang dikerjakan | `[x]` Selesai
 - **E2E HTTP 31/31** terhadap server nyata: redirect tamu ke `/login?next=/admin`, `403` untuk tenant biasa, `?next` hanya untuk superadmin, 10 halaman admin `200` tanpa warning, POST tanpa CSRF ditolak, suspend/aktifkan, ubah paket, beri/cabut superadmin, lock/unlock domain, dan kelengkapan jejak audit.
 - **Collector setelah lock:** `202 ok` → setelah admin lock `403 SITE_LOCKED` → setelah unlock `202 ok`.
 - **Regression:** suite lama tetap hijau, `/app` dan halaman publik tidak berubah, log server bersih dari `Warning`/`Fatal error` untuk seluruh rute admin.
+
+---
+
+## Fase 7 — Favicon, Konfigurasi Pembayaran/Aplikasi & Laporan AWStats `[x]`
+
+### 1. Favicon sesuai logo
+- Aset baru: `public/favicon.svg` (emerald `#059669` + mark "F" putih, sama dengan logo sidebar), `favicon.ico` (PNG-in-ICO 32px), `favicon-16/32/192.png`, `apple-touch-icon.png` (180px) — dibuat dengan rasterisasi SDF + supersampling agar tepi membulat tetap halus.
+- Seluruh layout memasang `<link rel="icon">` (SVG + ICO + PNG) dan `apple-touch-icon`: dashboard tenant, konsol admin, landing, share, demo, serta 4 halaman auth.
+
+### 2. Konfigurasi pembayaran lewat antarmuka
+- Tabel baru `app_settings` + `SettingsService` (definisi skema terpusat, validasi, enkripsi AES-256-GCM untuk rahasia).
+- Grup **Pembayaran**: provider gateway, merchant ID, API key, webhook secret, rekening bank + atas nama, QRIS, instruksi transfer, mata uang, `payment.enabled`, `payment.auto_activate_on_paid`.
+- `/admin/payments` kini punya **pencatatan pembayaran manual** (email tenant, paket, nominal, metode, referensi unik, status) dan aksi **Tandai lunas / Pending / Gagal**. Menandai lunas otomatis memanggil `SubscriptionService::changePlan()` (bila auto-activate) + notifikasi ke tenant.
+- Halaman Billing tenant menampilkan rekening, QRIS, dan instruksi dari pengaturan; form konfirmasi transfer dinonaktifkan bila `payment.enabled = 0`, dan endpoint `submit_manual_payment` menolak dengan `403 PAYMENT_DISABLED`.
+- Webhook billing memakai `payment.webhook_secret` dari pengaturan (fallback ke `.env`).
+
+### 3. Konfigurasi aplikasi menyeluruh
+- `/admin/settings`: Branding (nama aplikasi, URL dasar, email dukungan), Pembayaran, Analitik (catat bot, rentang default, catatan retensi), Notifikasi (email pengirim, digest, retry webhook), Keamanan (allowlist IP admin, SameSite).
+- Branding benar-benar dipakai: judul halaman & nama brand di dashboard/admin/landing/auth, `SettingsService::appUrl()` untuk snippet, share link, dan halaman billing.
+- **IP allowlist** panel admin ditegakkan di `AdminRouter` (mendukung IP tunggal & CIDR) dengan halaman 403 informatif.
+- Rahasia tidak pernah dirender ulang: hanya penanda "tersimpan" + opsi "Hapus nilai tersimpan".
+
+### 4. Laporan lengkap gaya AWStats
+- Halaman baru `/app/reports` dengan pemilih **bulan & tahun** (daftar tahun diambil dari data nyata) — ukuran grid padat 3 kolom, tabel 11px, bar mini, panel scroll untuk TOP 25.
+- Blok yang tersedia: Summary (7 KPI + kunjungan pertama/terakhir), Monthly history (12 bulan), Days of month, Days of week, Hours (grafik 24 batang), Locales TOP 25 **dengan emoji bendera + nama negara**, Hosts TOP 25 (visitor hash, penjelasan privasi), Authenticated users (kosong + alasan desain), Robots/spiders TOP 25, Visit duration (6 bucket), File type, Downloads, Pages-URL TOP 25, Operating systems, Browsers, Devices, Connect to site from, Search engines, Search keyphrases, Search keywords (dari tokenisasi), HTTP status codes.
+- **Data baru yang dikumpulkan:**
+  - `raw_events.search_engine` & `search_query` — referrer mesin pencari diparse (`Security::parseSearchReferrer`, 13 mesin), URL penuh tetap tidak disimpan.
+  - Tabel `bot_hits` — bot tetap ditolak dari `raw_events` (metrik pengunjung bersih, kuota aman) tetapi dicatat terpisah bila `analytics.record_bots` aktif, lengkap dengan `GeoService::botName()` (+33 pola UA).
+- Migrasi bertahap `src/Core/Migrations.php` (versi 3) menambah tabel/kolom yang belum ada pada instalasi lama untuk MySQL maupun SQLite, dijalankan sekali per proses dengan penanda `storage/cache/schema-version.txt`.
+- Gating paket: Free tetap melihat summary/basic, sementara Hosts, Search, dan Downloads menampilkan ajakan upgrade.
+
+### Verifikasi
+- **Suite: 321 assertion, 321 lulus** (grup baru `config` 27 dan `reports` 38; grup `schema` diperbarui ke 22 tabel).
+- **E2E Fase 7: 46/46 lulus** — 19 blok laporan tampil, pemilih bulan/tahun, favicon tertaut, settings tersimpan (termasuk enkripsi API key & tidak bocor ke HTML), rekening muncul di Billing, pencatatan pembayaran + auto-activate paket + tandai gagal, audit `admin.settings_updated`/`admin.payment_created`.
+- **E2E admin tetap 31/31**, smoke 20 rute PASS, tidak ada `Warning`/`Fatal error` di log server.
+- **Collector terverifikasi:** UA Googlebot & AhrefsBot → `bot_hits` (+2) tanpa menambah pageview (+1 hanya dari pengunjung manusia), dan pageview dengan referrer Google menyimpan `search_engine=google`, `search_query="analytics privasi tanpa cookie"`.
+- `scripts/check_schema.php` → BERSIH untuk 22 tabel (MySQL & SQLite).

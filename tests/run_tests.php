@@ -47,6 +47,7 @@ use From\Core\Database;
 use From\Core\Security;
 use From\Core\SsrfGuard;
 use From\Services\AdminService;
+use From\Services\ReportService;
 use From\Services\AlertService;
 use From\Services\AnalyticsService;
 use From\Services\AuthService;
@@ -54,6 +55,7 @@ use From\Services\BillingService;
 use From\Services\ExportService;
 use From\Services\RollupService;
 use From\Services\SecurityAuditService;
+use From\Services\SettingsService;
 use From\Services\SeoAuditService;
 use From\Services\SiteService;
 use From\Services\SubscriptionService;
@@ -66,7 +68,7 @@ foreach (array_slice($argv ?? [], 1) as $arg) {
     } elseif ($arg === '--verbose' || $arg === '-v') {
         $options['verbose'] = true;
     } elseif ($arg === '--help' || $arg === '-h') {
-        echo "Usage: php tests/run_tests.php [--verbose] [--group=schema|core|plans|auth|sites|analytics|billing|monitoring|audits|settings|admin]\n";
+        echo "Usage: php tests/run_tests.php [--verbose] [--group=schema|core|plans|auth|sites|analytics|billing|monitoring|audits|settings|admin|config|reports]\n";
         exit(0);
     }
 }
@@ -189,8 +191,8 @@ if ($shouldRun('schema')) {
 
     preg_match_all('/CREATE TABLE(?: IF NOT EXISTS)? `(\w+)` \((.*?)\n\) ENGINE/s', $mysqlSchema, $mysqlTables, PREG_SET_ORDER);
     preg_match_all('/CREATE TABLE IF NOT EXISTS (\w+) \((.*?)\n\);/s', $sqliteSchema, $sqliteTables, PREG_SET_ORDER);
-    $suite->assertSame('schema: 20 tables in mysql DDL', 20, count($mysqlTables));
-    $suite->assertSame('schema: 20 tables in sqlite DDL', 20, count($sqliteTables));
+    $suite->assertSame('schema: 22 tables in mysql DDL', 22, count($mysqlTables));
+    $suite->assertSame('schema: 22 tables in sqlite DDL', 22, count($sqliteTables));
 
     $mysqlByName = [];
     foreach ($mysqlTables as $table) {
@@ -849,6 +851,175 @@ if ($shouldRun('admin')) {
         static fn(bool $carry, array $row): bool => $carry && $row['status'] === 'paid',
         true
     ));
+}
+
+// ---------------------------------------------------------------------------
+// 11. Konfigurasi aplikasi (SettingsService, rahasia terenkripsi, allowlist IP)
+// ---------------------------------------------------------------------------
+if ($shouldRun('config')) {
+    $suite->startGroup('config');
+
+    $ownerReg = AuthService::register('Config Owner', 'config.owner@example.test', 'SecretFrom2026!', 'premium');
+    $ownerId = (int) ($ownerReg['user_id'] ?? 0);
+
+    $defaults = SettingsService::defaults();
+    $suite->assertTrue('config: default memuat branding & payment', isset($defaults['branding.app_name'], $defaults['payment.provider']), array_keys($defaults));
+    $suite->assertSame('config: payment aktif secara default', true, SettingsService::paymentEnabled());
+    $suite->assertSame('config: bot dicatat secara default', true, SettingsService::recordBots());
+
+    $result = SettingsService::save(['s' => [
+        'branding.app_name' => 'From Test',
+        'branding.app_url' => 'https://analytics.example.test',
+        'branding.support_email' => 'dukungan@example.test',
+        'payment.bank_name' => 'BCA',
+        'payment.bank_account_number' => '1234567890',
+        'payment.instructions' => 'Transfer lalu kirim bukti.',
+        'payment.api_key' => 'super-secret-api-key',
+        'payment.webhook_secret' => 'whsec-test-1234',
+        'payment.auto_activate_on_paid' => '1',
+        'analytics.record_bots' => '0',
+    ]], $ownerId);
+    $suite->assertTrue('config: simpan pengaturan berhasil', $result['ok'], $result['errors']);
+    $suite->assertContains('config: perubahan tercatat', 'branding.app_name', implode(',', $result['changed']));
+    $suite->assertSame('config: nama aplikasi tersimpan', 'From Test', SettingsService::appName());
+    $suite->assertSame('config: URL aplikasi tersimpan tanpa trailing slash', 'https://analytics.example.test', SettingsService::appUrl());
+    $suite->assertSame('config: record_bots mengikuti setting', false, SettingsService::recordBots());
+
+    $rawApiKey = (string) Database::fetchValue('SELECT setting_value FROM app_settings WHERE setting_key = ?', ['payment.api_key']);
+    $suite->assertTrue('config: API key tidak tersimpan plaintext', $rawApiKey !== 'super-secret-api-key' && $rawApiKey !== '', strlen($rawApiKey));
+    $suite->assertSame('config: API key bisa didekripsi internal', 'super-secret-api-key', SettingsService::payment()['payment.api_key']);
+    $suite->assertSame('config: nilai rahasia tidak dikirim ke view', '', SettingsService::all(false)['payment.api_key']);
+    $suite->assertTrue('config: rahasia terdaftar tersimpan', in_array('payment.api_key', SettingsService::savedSecrets(), true));
+    $suite->assertSame('config: webhook secret terdekripsi', 'whsec-test-1234', SettingsService::payment()['payment.webhook_secret']);
+
+    $badEmail = SettingsService::save(['s' => ['branding.support_email' => 'bukan-email']], $ownerId);
+    $suite->assertFalse('config: email tidak valid ditolak', $badEmail['ok']);
+    $badUrl = SettingsService::save(['s' => ['branding.app_url' => 'ftp://salah']], $ownerId);
+    $suite->assertFalse('config: URL non-http ditolak', $badUrl['ok']);
+    $badSelect = SettingsService::save(['s' => ['payment.provider' => 'paypal']], $ownerId);
+    $suite->assertFalse('config: pilihan select tak dikenal ditolak', $badSelect['ok']);
+    $badIps = SettingsService::save(['s' => ['security.admin_ip_allowlist' => '999.1.1.1, 10.0.0.0/33']], $ownerId);
+    $suite->assertFalse('config: allowlist IP tidak valid ditolak', $badIps['ok']);
+
+    $suite->assertTrue('config: allowlist kosong mengizinkan semua IP', SettingsService::adminIpAllowed('203.0.113.9'));
+    SettingsService::save(['s' => ['security.admin_ip_allowlist' => '10.0.0.0/8, 203.0.113.7']], $ownerId);
+    $suite->assertTrue('config: CIDR cocok', SettingsService::adminIpAllowed('10.4.5.6'));
+    $suite->assertTrue('config: IP tunggal cocok', SettingsService::adminIpAllowed('203.0.113.7'));
+    $suite->assertFalse('config: IP di luar allowlist ditolak', SettingsService::adminIpAllowed('198.51.100.20'));
+    SettingsService::save(['s' => ['security.admin_ip_allowlist' => '']], $ownerId);
+
+    SettingsService::save(['s' => ['payment.enabled' => '0']], $ownerId);
+    $suite->assertSame('config: pembayaran bisa dinonaktifkan', false, SettingsService::paymentEnabled());
+    SettingsService::save(['s' => ['payment.enabled' => '1']], $ownerId);
+    $suite->assertSame('config: pembayaran bisa diaktifkan kembali', true, SettingsService::paymentEnabled());
+
+    $clear = SettingsService::save(['s' => ['payment.api_key' => '', 'payment.api_key__clear' => '1']], $ownerId);
+    $suite->assertTrue('config: rahasia bisa dihapus', $clear['ok']);
+    $suite->assertSame('config: rahasia terhapus dari daftar tersimpan', false, in_array('payment.api_key', SettingsService::savedSecrets(), true));
+
+    $actions = array_column(AdminService::listAudit(['q' => 'admin.settings'])['rows'], 'action');
+    $suite->assertTrue('config: perubahan pengaturan masuk audit log', in_array('admin.settings_updated', $actions, true), $actions);
+}
+
+// ---------------------------------------------------------------------------
+// 12. Laporan bulanan bergaya AWStats (ReportService)
+// ---------------------------------------------------------------------------
+if ($shouldRun('reports')) {
+    $suite->startGroup('reports');
+
+    $reg = AuthService::register('Report Owner', 'report.owner@example.test', 'SecretFrom2026!', 'premium');
+    $userId = (int) ($reg['user_id'] ?? 0);
+    $site = SiteService::createSite($userId, ['name' => 'Report Site', 'domain' => 'report.example.test'], $userId);
+    $siteId = (int) ($site['id'] ?? $site['site']['id'] ?? 0);
+
+    // Data uji: distribusi lintas hari, jam, file download, 404, dan satu baris bot.
+    $day1 = '2026-03-04 09:15:00';
+    $day2 = '2026-03-05 21:40:00';
+    $rows = [
+        ['pageview', '/', 'google.com', 'ID', 'Jakarta', 'desktop', 'Chrome', 'Windows', 'google', 'analytics tanpa cookie', 0, $day1, 'visitorA'],
+        ['pageview', '/harga', 'Direct', 'ID', 'Bandung', 'mobile', 'Safari', 'iOS', null, null, 0, $day1, 'visitorA'],
+        ['pageview', '/panduan.pdf', 'bing.com', 'SG', 'Singapore', 'desktop', 'Firefox', 'Linux', 'bing', 'tracking tanpa gdpr', 0, $day2, 'visitorB'],
+        ['pageview', '/', 'google.com', 'US', 'New York', 'desktop', 'Chrome', 'macOS', 'google', 'privacy analytics', 0, $day2, 'visitorC'],
+        ['heartbeat', '/', 'Direct', 'ID', 'Jakarta', 'desktop', 'Chrome', 'Windows', null, null, 120, $day1, 'visitorA'],
+        ['404', '/hilang', 'Direct', 'ID', 'Jakarta', 'desktop', 'Chrome', 'Windows', null, null, 0, $day2, 'visitorB'],
+    ];
+    foreach ($rows as [$type, $path, $ref, $country, $city, $device, $browser, $os, $engine, $query, $duration, $createdAt, $visitor]) {
+        Database::execute(
+            'INSERT INTO raw_events (site_id, visitor_hash, session_id, event_type, event_name, path, referrer_domain, country_code, city,
+                device_type, browser, os, search_engine, search_query, utm_source, utm_medium, utm_campaign, duration_sec, created_at)
+             VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?)',
+            [$siteId, $visitor . '-hash', 'sess_' . $visitor . '_' . substr($createdAt, 8, 2), $type, $path, $ref, $country, $city,
+                $device, $browser, $os, $engine, $query, $duration, $createdAt]
+        );
+    }
+    Database::execute(
+        'INSERT INTO bot_hits (site_id, bot_name, path, country_code, user_agent_family, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        [$siteId, 'Googlebot', '/', 'US', 'Bot', $day1]
+    );
+    Database::execute(
+        'INSERT INTO bot_hits (site_id, bot_name, path, country_code, user_agent_family, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        [$siteId, 'AhrefsBot', '/panduan.pdf', 'SG', 'Bot', $day2]
+    );
+
+    $report = ReportService::build($siteId, 2026, 3, 'premium');
+    $suite->assertSame('reports: label periode', 'Maret 2026', $report['period']['label']);
+    $suite->assertSame('reports: pageview bulan terpilih', 4, (int) $report['summary']['pageviews']);
+    $suite->assertSame('reports: visitor unik', 3, (int) $report['summary']['unique_visitors']);
+    $suite->assertSame('reports: 404 terhitung', 1, (int) $report['summary']['not_found']);
+    $suite->assertSame('reports: hit bot terhitung terpisah', 2, (int) $report['summary']['bots']);
+    $suite->assertSame('reports: monthly history 12 bulan', 12, count($report['monthly_history']));
+    $suite->assertSame('reports: days of month = 31 (Maret)', 31, count($report['days_of_month']));
+    $suite->assertSame('reports: days of week 7 baris', 7, count($report['days_of_week']));
+    $suite->assertSame('reports: hours 24 baris', 24, count($report['hours']));
+    $suite->assertSame('reports: distribusi jam pukul 09', 2, (int) $report['hours'][9]['pageviews']);
+    $suite->assertSame('reports: distribusi jam pukul 21', 2, (int) $report['hours'][21]['pageviews']);
+
+    $localeCodes = array_column($report['locales'], 'code');
+    $suite->assertTrue('reports: locales memuat ID & SG', in_array('ID', $localeCodes, true) && in_array('SG', $localeCodes, true), $localeCodes);
+    $suite->assertTrue('reports: hosts anonim tersedia', count($report['hosts']) === 3 && strlen((string) $report['hosts'][0]['visitor_hash']) > 5, count($report['hosts']));
+    $suite->assertSame('reports: authenticated users kosong by design', [], $report['authenticated_users']);
+
+    $botNames = array_column($report['robots'], 'bot_name');
+    $suite->assertTrue('reports: robots memuat Googlebot & AhrefsBot', in_array('Googlebot', $botNames, true) && in_array('AhrefsBot', $botNames, true), $botNames);
+    $suite->assertSame('reports: durasi 6 bucket', 6, count($report['durations']));
+    $suite->assertSame('reports: bucket 1-3 menit berisi 1 sesi', 1, (int) $report['durations'][3]['sessions']);
+    $suite->assertContains('reports: file type pdf terdeteksi', 'pdf', implode(',', array_column($report['file_types'], 'type')));
+    $suite->assertContains('reports: downloads memuat pdf', '/panduan.pdf', implode(',', array_column($report['downloads'], 'path')));
+    $suite->assertContains('reports: pages-url memuat /harga', '/harga', implode(',', array_column($report['pages_url'], 'path')));
+
+    $osLabels = array_column($report['os'], 'label');
+    $suite->assertTrue('reports: OS terkelompok', in_array('Windows', $osLabels, true) && in_array('iOS', $osLabels, true), $osLabels);
+    $browserLabels = array_column($report['browsers'], 'label');
+    $suite->assertTrue('reports: browser terkelompok', in_array('Chrome', $browserLabels, true), $browserLabels);
+    $referrers = array_column($report['connect_from'], 'label');
+    $suite->assertTrue('reports: sumber kunjungan terkelompok', in_array('google.com', $referrers, true) && in_array('Direct', $referrers, true), $referrers);
+
+    $suite->assertSame('reports: search engine terdeteksi (3 pageview)', 3, (int) (array_sum(array_column($report['search_engines'], 'hits'))));
+    $phrases = array_column($report['search_keyphrases'], 'phrase');
+    $suite->assertTrue('reports: keyphrase tersimpan', in_array('analytics tanpa cookie', $phrases, true), $phrases);
+    $keywords = array_column($report['search_keywords'], 'keyword');
+    $suite->assertTrue('reports: kata kunci dipecah dari keyphrase', in_array('analytics', $keywords, true) && in_array('privacy', $keywords, true), $keywords);
+
+    $statusLabels = implode('|', array_column($report['http_status'], 'label'));
+    $suite->assertContains('reports: status 200 tercatat', '200 OK', $statusLabels);
+    $suite->assertContains('reports: status 404 tercatat', '404 Not Found', $statusLabels);
+
+    $suite->assertTrue('reports: tahun tersedia memuat 2026', in_array(2026, ReportService::availableYears($siteId), true), ReportService::availableYears($siteId));
+
+    $freeReport = ReportService::build($siteId, 2026, 3, 'free');
+    $suite->assertSame('reports: free plan menyembunyikan hosts', [], $freeReport['hosts']);
+    $suite->assertSame('reports: free plan menyembunyikan pencarian', [], $freeReport['search_keyphrases']);
+    $suite->assertSame('reports: free plan tetap menampilkan summary', 4, (int) $freeReport['summary']['pageviews']);
+
+    // Parser referrer mesin pencari
+    $search = Security::parseSearchReferrer('https://www.google.com/search?q=analytics+privasi&hl=id');
+    $suite->assertSame('reports: parser google -> engine', 'google', $search['engine']);
+    $suite->assertSame('reports: parser google -> query', 'analytics privasi', $search['query']);
+    $suite->assertSame('reports: referrer non-search diabaikan', ['engine' => null, 'query' => null], Security::parseSearchReferrer('https://github.com/pikselan/from'));
+
+    // Nama bot dari user-agent
+    $suite->assertSame('reports: Googlebot dikenali', 'Googlebot', \From\Services\GeoService::botName('Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'));
+    $suite->assertSame('reports: curl dikenali', 'curl', \From\Services\GeoService::botName('curl/8.4.0'));
 }
 
 // ---------------------------------------------------------------------------

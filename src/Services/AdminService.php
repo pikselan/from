@@ -368,6 +368,135 @@ final class AdminService
     }
 
     /**
+     * Catat pembayaran manual dari panel admin (transfer/QRIS yang sudah diterima,
+     * atau tagihan pending yang menunggu verifikasi).
+     * @param array{user_email?: string, plan_code?: string, amount?: mixed, payment_method?: string, reference_id?: string, notes?: string, status?: string} $data
+     * @return array{ok: bool, error?: string, payment?: array<string, mixed>}
+     */
+    public static function createPayment(int $adminId, array $data): array
+    {
+        $email = strtolower(trim((string) ($data['user_email'] ?? '')));
+        $user = $email !== '' ? Database::fetchOne('SELECT id, email, plan_code FROM users WHERE email = ?', [$email]) : null;
+        if ($user === null) {
+            return ['ok' => false, 'error' => 'Email tenant tidak ditemukan.'];
+        }
+        $plan = strtolower(trim((string) ($data['plan_code'] ?? '')));
+        if (!in_array($plan, self::PLANS, true)) {
+            return ['ok' => false, 'error' => 'Paket tidak dikenal.'];
+        }
+        $amount = (int) ($data['amount'] ?? 0);
+        if ($amount < 0 || $amount > 1_000_000_000) {
+            return ['ok' => false, 'error' => 'Nominal tidak valid.'];
+        }
+        if ($amount === 0) {
+            $amount = (int) (Config::plan($plan)['price_idr'] ?? 0);
+        }
+        $status = strtolower(trim((string) ($data['status'] ?? 'pending')));
+        if (!in_array($status, ['pending', 'paid', 'failed'], true)) {
+            return ['ok' => false, 'error' => 'Status pembayaran tidak dikenal.'];
+        }
+        $method = mb_substr(trim((string) ($data['payment_method'] ?? 'manual_transfer')), 0, 64) ?: 'manual_transfer';
+        $notes = mb_substr(trim((string) ($data['notes'] ?? '')), 0, 250);
+        $reference = mb_substr(trim((string) ($data['reference_id'] ?? '')), 0, 100);
+        if ($reference === '') {
+            $reference = 'ADM-' . gmdate('Ymd') . '-' . strtoupper(bin2hex(random_bytes(4)));
+        }
+        if (Database::fetchOne('SELECT id FROM payment_logs WHERE reference_id = ?', [$reference]) !== null) {
+            return ['ok' => false, 'error' => 'Referensi pembayaran sudah dipakai.'];
+        }
+
+        $now = Database::nowUtc();
+        Database::execute(
+            'INSERT INTO payment_logs (user_id, amount, plan_code, payment_method, reference_id, status, notes, verified_at, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [
+                (int) $user['id'],
+                $amount,
+                $plan,
+                $method,
+                $reference,
+                $status,
+                $notes !== '' ? $notes : 'Dicatat oleh admin (' . $adminId . ')',
+                $status === 'paid' ? $now : null,
+                $now,
+            ]
+        );
+        $paymentId = Database::lastInsertId();
+
+        if ($status === 'paid' && (string) SettingsService::get('payment.auto_activate_on_paid', '1') === '1' && $plan !== 'free') {
+            SubscriptionService::changePlan((int) $user['id'], $plan, 'active');
+        }
+
+        AuditLogger::log($adminId, 'admin.payment_created', [
+            'payment_id' => $paymentId,
+            'reference_id' => $reference,
+            'target_user_id' => (int) $user['id'],
+            'plan_code' => $plan,
+            'amount' => $amount,
+            'status' => $status,
+        ]);
+
+        return ['ok' => true, 'payment' => Database::fetchOne('SELECT * FROM payment_logs WHERE id = ?', [$paymentId]) ?? []];
+    }
+
+    /**
+     * Verifikasi / batalkan pembayaran. Menandai lunas akan mengaktifkan paket
+     * tenant bila setting payment.auto_activate_on_paid aktif.
+     * @return array{ok: bool, error?: string}
+     */
+    public static function setPaymentStatus(int $adminId, int $paymentId, string $status): array
+    {
+        if (!in_array($status, ['pending', 'paid', 'failed'], true)) {
+            return ['ok' => false, 'error' => 'Status pembayaran tidak dikenal.'];
+        }
+        $payment = Database::fetchOne('SELECT * FROM payment_logs WHERE id = ?', [$paymentId]);
+        if ($payment === null) {
+            return ['ok' => false, 'error' => 'Pembayaran tidak ditemukan.'];
+        }
+        if ((string) $payment['status'] === $status) {
+            return ['ok' => true];
+        }
+
+        $now = Database::nowUtc();
+        Database::execute(
+            'UPDATE payment_logs SET status = ?, verified_at = ? WHERE id = ?',
+            [$status, $status === 'paid' ? $now : null, $paymentId]
+        );
+
+        $userId = (int) ($payment['user_id'] ?? 0);
+        $planCode = (string) $payment['plan_code'];
+        if ($status === 'paid' && $userId > 0 && $planCode !== 'free'
+            && (string) SettingsService::get('payment.auto_activate_on_paid', '1') === '1') {
+            SubscriptionService::changePlan($userId, $planCode, 'active');
+            NotificationService::push(
+                $userId,
+                null,
+                'payment_verified',
+                'success',
+                'Pembayaran terverifikasi',
+                'Pembayaran ' . (string) $payment['reference_id'] . ' telah diverifikasi. Paket ' . ucfirst($planCode) . ' aktif.'
+            );
+        }
+
+        AuditLogger::log($adminId, 'admin.payment_status_changed', [
+            'payment_id' => $paymentId,
+            'reference_id' => (string) $payment['reference_id'],
+            'from' => (string) $payment['status'],
+            'to' => $status,
+        ]);
+
+        return ['ok' => true];
+    }
+
+    /**
+     * @return array{q?: string, status?: string, page?: int}
+     */
+    public static function listPaymentsFilters(array $filters): array
+    {
+        return $filters;
+    }
+
+    /**
      * @param array{status?: string, page?: int} $filters
      * @return array{rows: list<array<string, mixed>>, total: int, page: int, pages: int, per_page: int}
      */
@@ -380,9 +509,15 @@ final class AdminService
             $where[] = 'p.status = ?';
             $params[] = $status;
         }
+        $q = trim((string) ($filters['q'] ?? ''));
+        if ($q !== '') {
+            $needle = '%' . str_replace(['%', '_'], ' ', mb_substr($q, 0, 100)) . '%';
+            $where[] = '(p.reference_id LIKE ? OR u.email LIKE ?)';
+            array_push($params, $needle, $needle);
+        }
         $whereSql = implode(' AND ', $where);
 
-        $total = (int) Database::fetchValue('SELECT COUNT(*) FROM payment_logs p WHERE ' . $whereSql, $params);
+        $total = (int) Database::fetchValue('SELECT COUNT(*) FROM payment_logs p LEFT JOIN users u ON u.id = p.user_id WHERE ' . $whereSql, $params);
         $page = max(1, (int) ($filters['page'] ?? 1));
         $pages = max(1, (int) ceil($total / self::PAGE_SIZE));
         if ($page > $pages) {

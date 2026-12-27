@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use From\Core\Security;
 use From\Services\NotificationService;
+use From\Services\SettingsService;
 
 /** @var array<string, mixed> $user */
 /** @var list<array<string, mixed>> $sites */
@@ -23,7 +24,8 @@ $csrfToken = Security::csrfToken();
 $usagePct = ((int) ($usage['quota_limit'] ?? 10000)) > 0
     ? min(100, round(((int) ($usage['pageviews_count'] ?? 0) / (int) $usage['quota_limit']) * 100, 1))
     : 0;
-$appUrl = rtrim((string) \From\Core\Config::get('app.url', ''), '/');
+$appUrl = SettingsService::appUrl();
+$appName = SettingsService::appName();
 $selfExcluded = (int) ($user['self_excluded'] ?? 0) === 1;
 $siteIdParam = $activeSite !== null ? (int) $activeSite['id'] : 0;
 
@@ -32,6 +34,7 @@ $navItems = [
     'seo' => ['label' => 'SEO Diagnostic', 'href' => '/app/seo', 'icon' => 'search'],
     'security' => ['label' => 'Security & TLS', 'href' => '/app/security', 'icon' => 'shield'],
     'uptime' => ['label' => 'Uptime & Latency', 'href' => '/app/uptime', 'icon' => 'activity'],
+    'reports' => ['label' => 'Laporan Lengkap', 'href' => '/app/reports', 'icon' => 'report'],
     'sites' => ['label' => 'Domains & Snippet', 'href' => '/app/sites', 'icon' => 'globe'],
     'billing' => ['label' => 'Billing & Kuota', 'href' => '/app/billing', 'icon' => 'card'],
     'settings' => ['label' => 'Pengaturan & Tim', 'href' => '/app/settings', 'icon' => 'settings'],
@@ -41,8 +44,12 @@ $navItems = [
 <html lang="id" class="h-full">
 <head>
     <meta charset="UTF-8">
+    <link rel="icon" href="/favicon.ico" sizes="32x32">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= Security::e($pageTitle) ?> — From Analytics</title>
+    <title><?= Security::e($pageTitle) ?> — <?= Security::e($appName) ?> Analytics</title>
     <script>
         (function () {
             try {
@@ -69,7 +76,7 @@ $navItems = [
                     <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M4 19V5h14M4 12h10" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 </span>
                 <div class="leading-tight">
-                    <div class="text-base font-bold tracking-tight text-slate-900 dark:text-white">From</div>
+                    <div class="text-base font-bold tracking-tight text-slate-900 dark:text-white"><?= Security::e($appName) ?></div>
                     <div class="text-[10px] font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Privacy Analytics</div>
                 </div>
             </a>
@@ -116,7 +123,9 @@ $navItems = [
             <?php foreach ($navItems as $key => $item): ?>
                 <?php $isCurrent = $activeNav === $key; ?>
                 <a href="<?= Security::e($item['href']) ?>" class="group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition <?= $isCurrent ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white' ?>">
-                    <?php if ($item['icon'] === 'chart'): ?>
+                    <?php if ($item['icon'] === 'report'): ?>
+                        <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-6m3 6V7m3 10v-3M5 20h14a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v14a1 1 0 001 1z"/></svg>
+                    <?php elseif ($item['icon'] === 'chart'): ?>
                         <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
                     <?php elseif ($item['icon'] === 'search'): ?>
                         <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>

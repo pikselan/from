@@ -157,6 +157,8 @@ CREATE TABLE IF NOT EXISTS `raw_events` (
     `device_type` ENUM('desktop', 'mobile', 'tablet') NOT NULL DEFAULT 'desktop',
     `browser` VARCHAR(64) NOT NULL DEFAULT 'Other',
     `os` VARCHAR(64) NOT NULL DEFAULT 'Other',
+    `search_engine` VARCHAR(32) NULL,
+    `search_query` VARCHAR(191) NULL,
     `utm_source` VARCHAR(120) NULL,
     `utm_medium` VARCHAR(120) NULL,
     `utm_campaign` VARCHAR(120) NULL,
@@ -371,6 +373,36 @@ CREATE TABLE IF NOT EXISTS `cron_state` (
     `last_status` VARCHAR(30) NOT NULL DEFAULT 'never',
     `last_meta_json` JSON NULL,
     PRIMARY KEY (`task_name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ----------------------------------------------------------------------------
+-- 21. BOT_HITS (kunjungan robot/crawler dicatat terpisah agar tidak mencemari metrik)
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `bot_hits` (
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `site_id` BIGINT UNSIGNED NOT NULL,
+    `bot_name` VARCHAR(64) NOT NULL DEFAULT 'Unknown bot',
+    `path` VARCHAR(191) NOT NULL DEFAULT '/',
+    `country_code` CHAR(2) NOT NULL DEFAULT 'XX',
+    `user_agent_family` VARCHAR(64) NOT NULL DEFAULT 'Other',
+    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_bot_hits_site_created` (`site_id`, `created_at`),
+    KEY `idx_bot_hits_site_name` (`site_id`, `bot_name`),
+    CONSTRAINT `fk_bot_hits_site` FOREIGN KEY (`site_id`) REFERENCES `sites` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ----------------------------------------------------------------------------
+-- 22. APP_SETTINGS (konfigurasi aplikasi yang dapat diubah dari antarmuka /admin/settings)
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `app_settings` (
+    `setting_key` VARCHAR(96) NOT NULL,
+    `setting_value` TEXT NULL,
+    `is_secret` TINYINT(1) NOT NULL DEFAULT 0,
+    `updated_by` BIGINT UNSIGNED NULL,
+    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`setting_key`),
+    CONSTRAINT `fk_app_settings_user` FOREIGN KEY (`updated_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 SET foreign_key_checks = 1;

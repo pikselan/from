@@ -16,6 +16,7 @@
    - Auth lengkap (Register, Login, Logout, Reset Password), proteksi CSRF di seluruh form & mutasi API, enkripsi AES-256-GCM untuk rahasia sensitif (webhook URL/secret), dan Audit Log untuk aksi krusial.
    - Manajemen domain multi-tenant, `site_key` 16 karakter unik, dan zona waktu per domain (default `Asia/Jakarta`).
    - Metrik *real-time* (5 menit terakhir), Unique Visitors, Total Pageviews, Bounce Rate, Avg Active Duration, dimensi bertingkat paket (Pages, Countries, Device, Referrers, OS, Browser, UTM, Cities, Custom Events), filter tanggal (`Hari ini`, `7 Hari`, `30 Hari`, `Custom`), export **CSV** (Starter/Premium) & **`.xlsx`** murni PHP (Premium), serta *read-only share link* dengan watermark (Starter/Premium).
+   - **Laporan lengkap gaya AWStats** (`/app/reports`) dengan pemilih bulan & tahun: summary, monthly history 12 bulan, days of month, days of week, distribusi jam, Locales TOP 25 **berbendera negara**, Hosts (visitor hash teranonimkan), Authenticated users (kosong by design), Robots/spiders TOP 25, visit duration, file type, downloads, Pages-URL TOP 25, OS, browsers, devices, connect-from, search keyphrases & keywords, serta HTTP status codes — semuanya dalam grid padat.
 
 3. **Diagnostik & Monitoring Terpadu (SSRF-Protected)**
    - **SEO Diagnostic Lite:** `<title>`, meta description, canonical, robots/noindex, Open Graph, `<h1>`, `/robots.txt`, `/sitemap.xml`, serta *404/traffic hygiene* dari data kunjungan.
@@ -29,6 +30,7 @@
    - **Anti-Boncos & Grace Period (Invariant #5):** Saat kuota bulanan mencapai 100%, sistem memberikan *grace period* 3 hari (dengan notifikasi dashboard) sebelum mem-pause pencatatan baru (`429`).
    - **Downgrade Rule (Invariant #6):** Penurunan paket otomatis mengunci/nonaktifkan domain berlebih secara deterministik dan menyediakan alur interaktif pemilihan domain aktif/arsip di dashboard.
    - **Siklus Billing:** Status `trial`, `active`, `past_due`, `expired`, verifikasi pembayaran manual (`payment_logs`), serta webhook gateway idempoten (`POST /api/billing-webhook.php`).
+   - **Konfigurasi pembayaran lewat antarmuka:** rekening bank, nama pemilik, QRIS, instruksi transfer, merchant ID, API key gateway & webhook secret (terenkripsi), serta saklar `payment.enabled` dan `payment.auto_activate_on_paid`. Admin dapat mencatat pembayaran manual, menandai lunas (otomatis mengaktifkan paket), pending, atau gagal.
 
 5. **Panel Superadmin (`/admin`) — Back-Office Operator**
    - Ringkasan platform: jumlah tenant aktif/ditangguhkan, domain aktif/terkunci, pageview hari ini & 7 hari, pendapatan bulan berjalan, pembayaran menunggu, insiden uptime terbuka, distribusi paket, dan kesehatan `cron_state`.
@@ -47,9 +49,9 @@ from/
 │   ├── index.php           # Front controller & routing web
 │   ├── t.js                # Tracking snippet ringan (< 2 KB)
 │   ├── api/                # REST / AJAX endpoints (collect, stats, audits, uptime, billing, export, dll.)
-│   └── assets/             # CSS (Tailwind lokal light/dark) & JS (vanilla AJAX + SVG chart)
+│   └── assets/             # CSS (Tailwind lokal light/dark) & JS (vanilla AJAX + SVG chart); favicon.svg/.ico/.png di root public/
 ├── src/                    # Kode inti PHP 8.1+ (di luar public/, strict_types=1)
-│   ├── Core/               # Database (PDO), Security (CSRF/CORS/IP Hash), Crypto (AES-GCM), SsrfGuard, Logger, Cache, RateLimiter
+│   ├── Core/               # Database (PDO + migrasi bertahap), Security (CSRF/CORS/IP Hash/search parser), Crypto (AES-GCM), SsrfGuard, Logger, Cache, RateLimiter
 │   ├── Services/           # Auth, Admin, Sites, Tracking, Analytics, Billing, SeoAuditor, SecurityAuditor, UptimeMonitor, Alerts
 │   ├── Http/               # AdminRouter (back-office /admin/*)
 │   └── Views/              # Antarmuka Tailwind CSS (Light & Dark Mode), termasuk Views/admin/
@@ -196,6 +198,7 @@ php scripts/make_admin.php owner@domain.com --revoke # cabut hak superadmin
 | `/admin/sites` | Daftar domain lintas tenant + pencarian, filter aktif/terkunci, kunci & buka kunci |
 | `/admin/payments` | Riwayat transaksi, total lunas, nominal menunggu verifikasi |
 | `/admin/audit` | Audit log global dengan pencarian aksi/email (IP dimasking) |
+| `/admin/settings` | Konfigurasi aplikasi: branding, pembayaran, analitik, notifikasi, keamanan (allowlist IP) |
 
 **Efek samping yang dijamin**
 
@@ -203,6 +206,21 @@ php scripts/make_admin.php owner@domain.com --revoke # cabut hak superadmin
 - **Kunci domain** → collector membalas `403 SITE_LOCKED`, cron uptime & audit melewati domain tersebut, dashboard menandainya `[Terkunci]`.
 - **Ubah paket** → `users.plan_code` dan `subscriptions` berubah bersamaan lewat `SubscriptionService::changePlan()` (aturan downgrade/arsip domain tetap berlaku).
 - **Beri/cabut superadmin** → flag `is_admin` berubah + audit `admin.granted` / `admin.revoked`.
+
+**Konfigurasi aplikasi (`/admin/settings`)**
+
+| Grup | Contoh isi |
+| --- | --- |
+| Branding | Nama aplikasi, URL dasar (dipakai snippet/share link/webhook), email dukungan |
+| Pembayaran | Provider gateway, merchant ID, API key & webhook secret (AES-256-GCM), rekening bank, QRIS, instruksi, auto-activate saat lunas |
+| Analitik | Catat kunjungan bot (`bot_hits`), rentang laporan default, catatan retensi |
+| Notifikasi | Email pengirim, saklar digest, jumlah percobaan ulang webhook |
+| Keamanan | IP allowlist panel admin (IP/CIDR), SameSite cookie sesi |
+
+Nilai di database menimpa `.env`/`config/config.php`; rahasia tidak pernah dikirim balik ke browser
+(hanya penanda "tersimpan" dan opsi hapus). Semua perubahan tercatat sebagai `admin.settings_updated`.
+Tabel `app_settings` dan kolom `raw_events.search_engine/search_query` + tabel `bot_hits` dibuat otomatis
+pada instalasi lama lewat `src/Core/Migrations.php` (penanda versi di `storage/cache/schema-version.txt`).
 
 **Guard rail keamanan**
 
@@ -220,13 +238,13 @@ Suite pengujian utama berjalan **offline** memakai database SQLite sekali-pakai 
 ```bash
 php tests/run_tests.php                 # seluruh suite (>= 180 assertion)
 php tests/run_tests.php --verbose       # tampilkan semua assertion
-php tests/run_tests.php --group=core    # schema|core|plans|auth|sites|analytics|billing|monitoring|audits|settings|admin
+php tests/run_tests.php --group=core    # schema|core|plans|auth|sites|analytics|billing|monitoring|audits|settings|admin|config|reports
 
 # di lingkungan tanpa PHP:
 node tools/php-wasm-runner.js cli tests/run_tests.php
 ```
 
-Cakupan: integritas skema (backtick berpasangan, prefix indeks, paritas kolom MySQL↔SQLite, tipe foreign key), enkripsi AES-256-GCM & masking, blokir SSRF (IPv4/IPv6/metadata/redirect), matriks paket & Aturan Downgrade (Invariant #6), auth/API key read-only, CRUD domain & share link, roll-up + analitik + export CSV/`.xlsx`, idempotensi `payment_logs` & HMAC webhook billing, klasifikasi uptime + cooldown alert, analyzer SEO (`analyzeHtml`) dan grading header keamanan (A–F), batas seat tim, serta konsol superadmin (promote/demote, suspensi + pencabutan API key, kunci domain, guard rail anti lock-out, dan kelengkapan audit `admin.*`).
+Cakupan: integritas skema (backtick berpasangan, prefix indeks, paritas kolom MySQL↔SQLite, tipe foreign key), enkripsi AES-256-GCM & masking, blokir SSRF (IPv4/IPv6/metadata/redirect), matriks paket & Aturan Downgrade (Invariant #6), auth/API key read-only, CRUD domain & share link, roll-up + analitik + export CSV/`.xlsx`, idempotensi `payment_logs` & HMAC webhook billing, klasifikasi uptime + cooldown alert, analyzer SEO (`analyzeHtml`) dan grading header keamanan (A–F), batas seat tim, konsol superadmin (promote/demote, suspensi + pencabutan API key, kunci domain, guard rail anti lock-out, kelengkapan audit `admin.*`), konfigurasi aplikasi (validasi email/URL/select/allowlist IP, enkripsi & hapus rahasia), serta laporan AWStats-style (ringkasan, jam/hari, locales, robot, durasi, file type, downloads, search keyphrase/keyword, status HTTP, gating paket).
 
 Untuk menguji probe uptime/audit yang butuh target HTTP nyata, sediakan stub deterministik:
 
