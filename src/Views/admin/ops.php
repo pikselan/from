@@ -20,8 +20,8 @@ use From\Core\Security;
     <div class="from-card p-5">
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
-                <h2 class="text-sm font-bold text-slate-900 dark:text-white">Kesehatan instalasi</h2>
-                <p class="text-xs text-slate-500 dark:text-slate-400">Diperiksa <?= Security::e((string) $health['generated_at']) ?> UTC · endpoint publik <code>/healthz</code></p>
+                <h2 class="text-sm font-bold text-slate-900 dark:text-white">Installation health</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Checked <?= Security::e((string) $health['generated_at']) ?> UTC · public endpoint <code>/healthz</code></p>
             </div>
             <span class="rounded-full px-3 py-1 text-xs font-semibold <?= $health['ok']
                 ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
@@ -46,18 +46,18 @@ use From\Core\Security;
 
     <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div class="from-card p-5">
-            <h2 class="text-sm font-bold text-slate-900 dark:text-white">Cron &amp; antrean email</h2>
+            <h2 class="text-sm font-bold text-slate-900 dark:text-white">Cron &amp; email queue</h2>
             <p class="text-xs text-slate-500 dark:text-slate-400">
-                Antrean: <?= (int) $mailStats['queued'] ?> · gagal: <?= (int) $mailStats['failed'] ?> · terkirim 24 jam: <?= (int) $mailStats['sent_24h'] ?>
+                Queued: <?= (int) $mailStats['queued'] ?> · failed: <?= (int) $mailStats['failed'] ?> · sent in 24h: <?= (int) $mailStats['sent_24h'] ?>
             </p>
             <div class="mt-3 overflow-x-auto">
                 <table class="w-full text-left text-xs">
                     <thead class="text-[10px] uppercase tracking-wider text-slate-400">
-                        <tr><th class="py-1.5 pr-3">Modul</th><th class="py-1.5 pr-3">Terakhir</th><th class="py-1.5">Status</th></tr>
+                        <tr><th class="py-1.5 pr-3">Module</th><th class="py-1.5 pr-3">Last</th><th class="py-1.5">Status</th></tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
                         <?php if ($cronState === []): ?>
-                            <tr><td colspan="3" class="py-3 text-center text-slate-400">Cron belum pernah berjalan.</td></tr>
+                            <tr><td colspan="3" class="py-3 text-center text-slate-400">Cron has never run.</td></tr>
                         <?php endif; ?>
                         <?php foreach ($cronState as $cron): ?>
                             <tr>
@@ -75,11 +75,11 @@ use From\Core\Security;
         </div>
 
         <div class="from-card p-5">
-            <h2 class="text-sm font-bold text-slate-900 dark:text-white">Backup &amp; retensi</h2>
-            <p class="text-xs text-slate-500 dark:text-slate-400">Berkas terbaru di folder backup (dipangkas otomatis oleh <code>scripts/backup.php</code>)</p>
+            <h2 class="text-sm font-bold text-slate-900 dark:text-white">Backup &amp; retention</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Latest files in the backup folder (trimmed automatically by <code>scripts/backup.php</code>)</p>
             <ul class="mt-3 space-y-1.5 text-xs">
                 <?php if ($backups === []): ?>
-                    <li class="text-slate-400">Belum ada berkas backup.</li>
+                    <li class="text-slate-400">No backup files yet.</li>
                 <?php endif; ?>
                 <?php foreach ($backups as $backup): ?>
                     <li class="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 dark:bg-slate-800/50">
@@ -92,8 +92,8 @@ use From\Core\Security;
             <form method="post" action="/admin/ops/purge" class="mt-4 border-t border-slate-100 pt-3 dark:border-slate-800"
                   onsubmit="return confirm('Hapus data mentah (raw_events & web vitals) yang melewati retensi? Tindakan ini tidak bisa dibatalkan.');">
                 <input type="hidden" name="_csrf" value="<?= Security::e($csrfToken) ?>">
-                <p class="text-[11px] text-slate-500 dark:text-slate-400">Bersihkan data mentah lebih lama dari retensi (<?= (int) \From\Services\SettingsService::get('ops.raw_events_retention_days', '90') ?> hari).</p>
-                <button type="submit" class="from-btn-secondary mt-2 py-1.5 text-xs">Jalankan pembersihan retensi</button>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">Purge raw data older than the retention window (<?= (int) \From\Services\SettingsService::get('ops.raw_events_retention_days', '90') ?> days).</p>
+                <button type="submit" class="from-btn-secondary mt-2 py-1.5 text-xs">Run retention cleanup</button>
             </form>
         </div>
     </div>

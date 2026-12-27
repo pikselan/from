@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use From\Core\Brand;
+use From\Core\I18n;
 use From\Core\Security;
 use From\Services\SettingsService;
 use From\Services\AnalyticsService;
@@ -11,7 +12,7 @@ use From\Services\AnalyticsService;
 /** @var array<string, mixed> $site */
 /** @var array<string, mixed> $plan */
 
-$token = (string) ($share['share']['token'] ?? '');
+$token = (string) ($share['token'] ?? ($share['share']['token'] ?? ''));
 $rangeParam = (string) ($_GET['range'] ?? '7d');
 $analytics = AnalyticsService::getSiteAnalytics($site, $plan, $rangeParam);
 $kpis = $analytics['kpis'];
@@ -35,7 +36,7 @@ $renderSimpleList = static function (array $items, string $emptyText): void {
 };
 ?>
 <!DOCTYPE html>
-<html lang="id" class="h-full">
+<html lang="<?= I18n::htmlLang() ?>" class="h-full">
 <head>
     <meta charset="UTF-8">
     <link rel="icon" href="/favicon.ico" sizes="32x32">
@@ -43,7 +44,7 @@ $renderSimpleList = static function (array $items, string $emptyText): void {
     <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= Security::e(Brand::title('Statistik Publik')) ?></title>
+    <title><?= Security::e(Brand::title(t('Public statistics'))) ?></title>
     <link rel="stylesheet" href="/assets/css/app.css">
 </head>
 <body class="min-h-full font-sans antialiased bg-slate-50 text-slate-900 dark:bg-[#0b1210] dark:text-slate-100">
@@ -51,8 +52,8 @@ $renderSimpleList = static function (array $items, string $emptyText): void {
         <!-- Watermark Banner (Starter / Premium Share Link per spec) -->
         <div class="bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 px-4 py-2 text-center text-xs font-medium">
             <a href="/" class="hover:underline">
-                Powered by <strong>From</strong> — Analitik Web Privacy-First
-                <span class="opacity-80">&middot; Laporan Publik Read-Only (Watermark <?= Security::e((string) $plan['name']) ?>)</span>
+                Powered by <strong>From</strong> — <?= t('Privacy-first web analytics') ?>
+                <span class="opacity-80">&middot; <?= t('Read-only public report (watermark :plan)', ['plan' => (string) $plan['name']]) ?></span>
             </a>
         </div>
     <?php endif; ?>
@@ -63,16 +64,19 @@ $renderSimpleList = static function (array $items, string $emptyText): void {
                 <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-600 text-white font-bold">F</span>
                 <div>
                     <h1 class="text-base font-bold text-slate-900 dark:text-white"><?= Security::e((string) $site['domain']) ?></h1>
-                    <p class="text-xs text-slate-500 dark:text-slate-400">Laporan Analitik Publik (Read-Only) &middot; Privasi Terjaga</p>
+                    <p class="text-xs text-slate-500 dark:text-slate-400"><?= t('Public analytics report (read-only)') ?> &middot; <?= t('Privacy respected') ?></p>
                 </div>
             </div>
+            <div class="flex items-center gap-2">
+            <?php $variant = 'bare'; require __DIR__ . '/partials/lang-switcher.php'; ?>
             <div class="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs dark:border-slate-800 dark:bg-slate-900">
-                <?php foreach (['today' => 'Hari ini', '7d' => '7 Hari', '30d' => '30 Hari'] as $rk => $rl): ?>
+                <?php foreach ([ 'today' => t('Today'), '7d' => t('7 days'), '30d' => t('30 days') ] as $rk => $rl): ?>
                     <a href="/share/<?= Security::e($token) ?>?range=<?= $rk ?>"
                        class="rounded-md px-3 py-1.5 font-medium <?= ($analytics['range']['range'] ?? '7d') === $rk ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950' : 'text-slate-600 dark:text-slate-300' ?>">
                         <?= $rl ?>
                     </a>
                 <?php endforeach; ?>
+            </div>
             </div>
         </div>
     </header>
@@ -80,44 +84,44 @@ $renderSimpleList = static function (array $items, string $emptyText): void {
     <main class="mx-auto max-w-5xl px-4 py-8 sm:px-6 space-y-6">
         <div class="grid gap-4 sm:grid-cols-3">
             <div class="from-card p-5">
-                <div class="text-xs text-slate-500 dark:text-slate-400">Unique Visitors</div>
+                <div class="text-xs text-slate-500 dark:text-slate-400"><?= t('Unique visitors') ?></div>
                 <div class="mt-1.5 text-3xl font-bold tabular-nums"><?= number_format((int) $kpis['unique_visitors']) ?></div>
             </div>
             <div class="from-card p-5">
-                <div class="text-xs text-slate-500 dark:text-slate-400">Pageviews</div>
+                <div class="text-xs text-slate-500 dark:text-slate-400"><?= t('Pageviews') ?></div>
                 <div class="mt-1.5 text-3xl font-bold tabular-nums"><?= number_format((int) $kpis['pageviews']) ?></div>
             </div>
             <div class="from-card p-5">
-                <div class="text-xs text-slate-500 dark:text-slate-400">Bounce Rate</div>
+                <div class="text-xs text-slate-500 dark:text-slate-400"><?= t('Bounce rate') ?></div>
                 <div class="mt-1.5 text-3xl font-bold tabular-nums"><?= number_format((float) $kpis['bounce_rate'], 1) ?>%</div>
             </div>
         </div>
 
         <div class="from-card p-5">
-            <h2 class="text-sm font-semibold mb-4">Tren Kunjungan (<?= Security::e((string) $analytics['range']['from']) ?> s/d <?= Security::e((string) $analytics['range']['to']) ?>)</h2>
+            <h2 class="text-sm font-semibold mb-4"><?= t('Traffic trend') ?> (<?= Security::e((string) $analytics['range']['from']) ?> → <?= Security::e((string) $analytics['range']['to']) ?>)</h2>
             <div id="shareTrendChart" class="w-full min-h-[200px]"></div>
         </div>
 
         <div class="grid gap-5 md:grid-cols-2">
             <div class="from-card p-5">
-                <h3 class="text-sm font-semibold mb-4">Halaman Terpopuler</h3>
-                <?php $renderSimpleList($dims['page'] ?? [], 'Belum ada data halaman.'); ?>
+                <h3 class="text-sm font-semibold mb-4"><?= t('Top pages') ?></h3>
+                <?php $renderSimpleList($dims['page'] ?? [], t('No page data yet.')); ?>
             </div>
             <div class="from-card p-5">
-                <h3 class="text-sm font-semibold mb-4">Negara &amp; Perangkat</h3>
-                <?php $renderSimpleList($dims['country'] ?? [], 'Belum ada data negara.'); ?>
+                <h3 class="text-sm font-semibold mb-4"><?= t('Countries & devices') ?></h3>
+                <?php $renderSimpleList($dims['country'] ?? [], t('No country data yet.')); ?>
                 <div class="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
-                    <h4 class="text-xs font-semibold uppercase text-slate-400 mb-3">Perangkat</h4>
-                    <?php $renderSimpleList($dims['device'] ?? [], 'Belum ada data perangkat.'); ?>
+                    <h4 class="text-xs font-semibold uppercase text-slate-400 mb-3"><?= t('Devices') ?></h4>
+                    <?php $renderSimpleList($dims['device'] ?? [], t('No device data yet.')); ?>
                 </div>
             </div>
         </div>
 
         <?php if ($showWatermark): ?>
             <footer class="pt-4 pb-8 text-center text-xs text-slate-500 dark:text-slate-400">
-                <span>Watermark Resmi <strong>From</strong> — Analytics &amp; Monitoring Privacy-First.</span>
+                <span><?= t('Official watermark') ?> <strong>From</strong> — <?= t('privacy-first analytics & monitoring') ?>.</span>
                 &middot;
-                <a href="/" class="text-emerald-600 hover:underline dark:text-emerald-400">Buat Analitik Privacy-First Anda Sendiri &rarr;</a>
+                <a href="/" class="text-emerald-600 hover:underline dark:text-emerald-400"><?= t('Create your own privacy-first analytics') ?> &rarr;</a>
             </footer>
         <?php endif; ?>
     </main>

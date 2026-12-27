@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace From\Services;
 
+use From\Core\I18n;
+
 /**
  * Pure-PHP Analytics Export Service (CSV for Starter & Premium; OOXML .xlsx for Premium).
  * Zero external Composer dependencies required.
@@ -20,7 +22,7 @@ final class ExportService
     public static function buildCsv(array $site, array $plan, string $fromDate, string $toDate): string
     {
         if (empty($plan['export_csv'])) {
-            throw new \DomainException('Export CSV tersedia mulai paket Starter dan Premium.');
+            throw new \DomainException(I18n::t('CSV export is available on the Starter and Premium plans.'));
         }
 
         $tz = (string) ($site['timezone'] ?? 'Asia/Jakarta');
@@ -30,7 +32,7 @@ final class ExportService
 
         $fh = fopen('php://temp', 'r+');
         if ($fh === false) {
-            throw new \RuntimeException('Tidak dapat mengalokasikan buffer memori CSV.');
+            throw new \RuntimeException(I18n::t('Unable to allocate the CSV memory buffer.'));
         }
 
         // UTF-8 BOM for seamless Microsoft Excel Indonesian character support
@@ -64,7 +66,7 @@ final class ExportService
     public static function buildXlsxBytes(array $site, array $plan, string $fromDate, string $toDate): string
     {
         if (empty($plan['export_xlsx'])) {
-            throw new \DomainException('Export Excel (.xlsx) hanya tersedia pada paket Premium.');
+            throw new \DomainException(I18n::t('Excel (.xlsx) export is available on the Premium plan only.'));
         }
 
         $analytics = AnalyticsService::getSiteAnalytics($site, $plan, 'custom', $fromDate, $toDate);
@@ -85,19 +87,19 @@ final class ExportService
         }
 
         $sheet2Rows = [
-            ['Tipe Dimensi', 'Nilai', 'Hits', 'Unique Visitors'],
+            [I18n::t('Dimension type'), I18n::t('Value'), 'Hits', 'Unique Visitors'],
         ];
         $dimLabels = [
-            'page' => 'Halaman',
+            'page' => I18n::t('Page'),
             'referrer' => 'Referrer',
-            'country' => 'Negara',
-            'city' => 'Kota',
-            'device' => 'Perangkat',
+            'country' => I18n::t('Country'),
+            'city' => I18n::t('City'),
+            'device' => I18n::t('Device'),
             'browser' => 'Browser',
-            'os' => 'Sistem Operasi',
+            'os' => I18n::t('Operating system'),
             'utm_source' => 'UTM Source',
             'event' => 'Custom Event',
-            '404_path' => 'Halaman 404',
+            '404_path' => I18n::t('404 page'),
         ];
         foreach ($dimLabels as $key => $label) {
             foreach (($analytics['dimensions'][$key] ?? []) as $item) {

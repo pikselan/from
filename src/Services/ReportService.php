@@ -6,6 +6,7 @@ namespace From\Services;
 
 use From\Core\Config;
 use From\Core\Database;
+use From\Core\I18n;
 
 /**
  * ReportService — laporan bulanan bergaya AWStats yang dibangun dari data From sendiri.
@@ -87,8 +88,8 @@ final class ReportService
 
     public static function monthLabel(int $month): string
     {
-        $labels = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-        return $labels[$month - 1] ?? (string) $month;
+        $labels = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+        return I18n::t($labels[$month - 1] ?? (string) $month);
     }
 
     /**
@@ -193,10 +194,10 @@ final class ReportService
      */
     private static function daysOfWeek(array $days): array
     {
-        $labels = [1 => 'Senin', 2 => 'Selasa', 3 => 'Rabu', 4 => 'Kamis', 5 => 'Jumat', 6 => 'Sabtu', 7 => 'Minggu'];
+        $labels = [1 => 'Monday', 2 => 'Tuesday', 3 => 'Wednesday', 4 => 'Thursday', 5 => 'Friday', 6 => 'Saturday', 7 => 'Sunday'];
         $totals = [];
         foreach ($labels as $index => $label) {
-            $totals[$index] = ['weekday' => $label, 'pageviews' => 0, 'visitors' => 0];
+            $totals[$index] = ['weekday' => I18n::t($label), 'pageviews' => 0, 'visitors' => 0];
         }
         foreach ($days as $day) {
             $index = (int) $day['weekday'];
@@ -522,7 +523,7 @@ final class ReportService
         ];
         foreach ($rows as $row) {
             $type = (string) $row['event_type'];
-            [$status, $label] = $labels[$type] ?? [0, 'Lainnya'];
+            [$status, $label] = $labels[$type] ?? [0, I18n::t('Other')];
             $map[$status] = $map[$status] ?? ['status' => $status, 'hits' => 0, 'label' => $label];
             $map[$status]['hits'] += (int) $row['hits'];
         }

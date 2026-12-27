@@ -263,7 +263,7 @@ final class Chart
 
     public static function emptyState(int $height): string
     {
-        return '<div class="flex items-center justify-center text-[10px] text-slate-400" style="height:' . max(24, $height) . 'px">Belum ada data</div>';
+        return '<div class="flex items-center justify-center text-[10px] text-slate-400" style="height:' . max(24, $height) . 'px">' . I18n::t('No data yet.') . '</div>';
     }
 
     public static function e(string $value): string

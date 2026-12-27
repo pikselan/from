@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace From\Services;
 
 use From\Core\Config;
+use From\Core\I18n;
 use From\Core\Database;
 use From\Core\Logger;
 
@@ -28,7 +29,7 @@ final class SubscriptionService
     {
         $user = Database::fetchOne('SELECT id, plan_code, status, created_at FROM users WHERE id = ?', [$userId]);
         if ($user === null) {
-            throw new \RuntimeException('User tidak ditemukan.');
+            throw new \RuntimeException(I18n::t('User not found.'));
         }
 
         $planCode = (string) ($user['plan_code'] ?? 'free');
@@ -154,7 +155,7 @@ final class SubscriptionService
                         'quota_paused',
                         'critical',
                         'Pencatatan Dijeda (Kuota & Grace Period Habis)',
-                        'Masa grace period telah berakhir. Pencatatan pageview baru dijeda sementara hingga paket di-upgrade atau siklus bulan berikutnya dimulai.'
+                        I18n::t('The grace period has ended. New pageviews are paused until the plan is upgraded or a new billing cycle starts.')
                     );
                 }
             } else {
@@ -244,7 +245,7 @@ final class SubscriptionService
     {
         $plans = Config::plans();
         if (!isset($plans[$newPlanCode])) {
-            throw new \InvalidArgumentException('Paket tidak dikenal: ' . $newPlanCode);
+            throw new \InvalidArgumentException(I18n::t('Unknown plan: ') . $newPlanCode);
         }
 
         $current = self::ensureUserBilling($userId);
@@ -396,7 +397,7 @@ final class SubscriptionService
                 null,
                 'downgrade_domains_locked',
                 'warning',
-                'Penyesuaian Domain Akibat Perubahan Paket',
+                I18n::t('Domain adjustment after plan change'),
                 "Paket {$plan['name']} membatasi maksimal {$maxDomains} domain aktif. {$locked} domain berlebih telah dikunci sementara. Silakan pilih domain mana yang ingin tetap aktif dan mana yang diarsipkan."
             );
         }
@@ -419,14 +420,14 @@ final class SubscriptionService
             throw new \InvalidArgumentException("Paket {$plan['name']} hanya mengizinkan maksimal {$maxDomains} domain aktif.");
         }
         if (count($keepUnique) < 1) {
-            throw new \InvalidArgumentException('Pilih minimal 1 domain untuk tetap aktif.');
+            throw new \InvalidArgumentException(I18n::t('Choose at least 1 domain to stay active.'));
         }
 
         $allSites = Database::fetchAll('SELECT id, domain FROM sites WHERE user_id = ? ORDER BY created_at ASC, id ASC', [$userId]);
         $ownedIds = array_map(static fn(array $r): int => (int) $r['id'], $allSites);
         foreach ($keepUnique as $id) {
             if (!in_array($id, $ownedIds, true)) {
-                throw new \InvalidArgumentException('Domain yang dipilih tidak ditemukan pada akun Anda.');
+                throw new \InvalidArgumentException(I18n::t('The selected domain was not found on your account.'));
             }
         }
 
@@ -487,7 +488,7 @@ final class SubscriptionService
             null,
             'subscription_expired',
             'warning',
-            'Langganan Berakhir — Beralih ke Paket Free',
+            I18n::t('Subscription expired — switched to the Free plan'),
             "Masa aktif paket " . Config::plan($oldPlan)['name'] . " telah berakhir dan akun otomatis beralih ke paket Free."
         );
     }
@@ -531,7 +532,7 @@ final class SubscriptionService
                 'quota_paused',
                 'critical',
                 'Pencatatan Dijeda (Grace Period Berakhir)',
-                'Masa grace period kuota bulanan telah habis. Pencatatan baru dijeda sampai upgrade atau pergantian bulan.'
+                I18n::t('The monthly quota grace period has ended. Ingestion is paused until you upgrade or the month rolls over.')
             );
             $count++;
         }

@@ -6,6 +6,7 @@ namespace From\Services;
 
 use From\Core\Brand;
 use From\Core\Chart;
+use From\Core\I18n;
 
 /**
  * ReportExportService — menyusun laporan bulanan menjadi satu lembar SVG
@@ -26,11 +27,11 @@ final class ReportExportService
     private const GAP = 12;
 
     private const COUNTRY_NAMES = [
-        'ID' => 'Indonesia', 'SG' => 'Singapura', 'MY' => 'Malaysia', 'US' => 'Amerika Serikat',
-        'GB' => 'Inggris', 'DE' => 'Jerman', 'NL' => 'Belanda', 'JP' => 'Jepang', 'KR' => 'Korea Selatan',
-        'CN' => 'Tiongkok', 'IN' => 'India', 'AU' => 'Australia', 'CA' => 'Kanada', 'FR' => 'Prancis',
-        'RU' => 'Rusia', 'BR' => 'Brasil', 'TH' => 'Thailand', 'VN' => 'Vietnam', 'PH' => 'Filipina',
-        'SA' => 'Arab Saudi', 'AE' => 'UAE', 'TR' => 'Turki', 'ES' => 'Spanyol', 'IT' => 'Italia',
+        'ID' => 'Indonesia', 'SG' => 'Singapore', 'MY' => 'Malaysia', 'US' => 'United States',
+        'GB' => 'United Kingdom', 'DE' => 'Germany', 'NL' => 'Netherlands', 'JP' => 'Japan', 'KR' => 'South Korea',
+        'CN' => 'China', 'IN' => 'India', 'AU' => 'Australia', 'CA' => 'Canada', 'FR' => 'France',
+        'RU' => 'Russia', 'BR' => 'Brazil', 'TH' => 'Thailand', 'VN' => 'Vietnam', 'PH' => 'Philippines',
+        'SA' => 'Saudi Arabia', 'AE' => 'UAE', 'TR' => 'Turkey', 'ES' => 'Spain', 'IT' => 'Italy',
     ];
 
     /**
@@ -42,7 +43,7 @@ final class ReportExportService
         $period = $report['period'];
         $summary = $report['summary'];
         $appName = Brand::short();
-        $domain = (string) ($activeSite['domain'] ?? 'belum ada domain');
+        $domain = (string) ($activeSite['domain'] ?? I18n::t('no domain yet'));
         $w = self::WIDTH;
         $m = self::MARGIN;
 
@@ -52,7 +53,7 @@ final class ReportExportService
 
         // ------------------------------------------------------------------ header
         $svg .= self::text(self::e($appName), $m, 44, 26, '#0f172a', '700');
-        $svg .= self::text(Brand::TAGLINE . ' · Laporan bulanan (A4 portrait)', $m, 64, 12, '#64748b');
+        $svg .= self::text(self::e(Brand::TAGLINE . ' · ' . I18n::t('Monthly report (A4 portrait)')), $m, 64, 12, '#64748b');
         $svg .= self::text(self::e((string) $period['label']), $w - $m, 46, 24, '#0f172a', '700', 'end');
         $svg .= self::text(self::e($domain), $w - $m, 66, 12, '#64748b', '400', 'end');
         $svg .= '<line x1="' . $m . '" y1="82" x2="' . ($w - $m) . '" y2="82" stroke="#e2e8f0" stroke-width="1"/>';
@@ -61,13 +62,13 @@ final class ReportExportService
         $kpiTop = 94;
         $kpiHeight = 54;
         $kpiData = [
-            ['Pageview', self::num((int) $summary['pageviews'])],
-            ['Visitor unik', self::num((int) $summary['unique_visitors'])],
-            ['Sesi', self::num((int) $summary['sessions'])],
-            ['Halaman/sesi', (string) $summary['pages_per_session']],
-            ['Durasi rata-rata', self::duration((int) $summary['avg_duration_sec'])],
-            ['Halaman 404', self::num((int) $summary['not_found'])],
-            ['Hit bot', self::num((int) $summary['bots'])],
+            [I18n::t('Pageviews'), self::num((int) $summary['pageviews'])],
+            [I18n::t('Unique visitors'), self::num((int) $summary['unique_visitors'])],
+            [I18n::t('Sessions'), self::num((int) $summary['sessions'])],
+            [I18n::t('Pages/session'), (string) $summary['pages_per_session']],
+            [I18n::t('Avg. duration'), self::duration((int) $summary['avg_duration_sec'])],
+            [I18n::t('404 pages'), self::num((int) $summary['not_found'])],
+            [I18n::t('Bot hits'), self::num((int) $summary['bots'])],
         ];
         $kpiWidth = ($w - 2 * $m - 6 * 8) / 7;
         foreach ($kpiData as $index => $kpi) {
@@ -87,7 +88,7 @@ final class ReportExportService
         foreach ($report['locales'] as $row) {
             $code = strtoupper((string) $row['code']);
             $localeRows[] = [
-                'label' => self::flag($code) . ' ' . (self::COUNTRY_NAMES[$code] ?? ($code === 'XX' ? 'Tidak diketahui' : $code)),
+                'label' => self::flag($code) . ' ' . I18n::t(self::COUNTRY_NAMES[$code] ?? ($code === 'XX' ? 'Unknown' : $code)),
                 'hits' => (int) $row['hits'],
             ];
         }
@@ -114,23 +115,23 @@ final class ReportExportService
         $note = static fn(string $title, string $subtitle, string $message): array => ['kind' => 'note', 'title' => $title, 'sub' => $subtitle, 'body' => $message];
 
         $panels = [
-            $chart('Monthly history', 'pageview 12 bulan terakhir', Chart::bars($monthRows, 96)),
-            $chart('Days of month', 'tren pageview harian · tanggal 1–' . count($dayRows), Chart::area($dayRows, 100)),
-            $chart('Hours (UTC)', 'distribusi 24 jam', Chart::bars($hourRows, 96)),
-            $donut('Devices', 'jenis perangkat', $report['devices'], 'label', 'hits', 5),
-            $donut('Operating systems', 'sistem operasi', $report['os'], 'label', 'hits', 5),
-            $chart('Browsers', 'peramban terbanyak', Chart::hbars($report['browsers'], 'label', 'hits', 6)),
+            $chart(I18n::t('Monthly history'), I18n::t('pageviews, last 12 months'), Chart::bars($monthRows, 96)),
+            $chart(I18n::t('Days of month'), I18n::t('daily pageview trend · day 1–') . count($dayRows), Chart::area($dayRows, 100)),
+            $chart(I18n::t('Hours (UTC)'), I18n::t('24-hour distribution'), Chart::bars($hourRows, 96)),
+            $donut(I18n::t('Devices'), I18n::t('device types'), $report['devices'], 'label', 'hits', 5),
+            $donut(I18n::t('Operating systems'), I18n::t('operating systems'), $report['os'], 'label', 'hits', 5),
+            $chart(I18n::t('Browsers'), I18n::t('top browsers'), Chart::hbars($report['browsers'], 'label', 'hits', 6)),
             empty($report['locales'])
-                ? $note('Locales (TOP 25)', 'negara pengunjung', 'Belum ada data negara pada periode ini.')
-                : $chart('Locales (TOP 25)', 'negara pengunjung', Chart::hbars($localeRows, 'label', 'hits', 6)),
+                ? $note(I18n::t('Locales (TOP 25)'), I18n::t('visitor countries'), I18n::t('No country data for this period.'))
+                : $chart(I18n::t('Locales (TOP 25)'), I18n::t('visitor countries'), Chart::hbars($localeRows, 'label', 'hits', 6)),
             empty($pageRows)
-                ? $note('Pages-URL (TOP 25)', 'halaman paling dibuka', 'Belum ada halaman tercatat.')
-                : $chart('Pages-URL (TOP 25)', 'halaman paling dibuka', Chart::hbars($pageRows, 'label', 'hits', 6)),
-            $chart('Connect to site from', 'sumber rujukan', Chart::hbars($report['connect_from'], 'label', 'hits', 6)),
-            $donut('HTTP status', 'kode respons', $statusRows, 'label', 'hits', 5),
+                ? $note(I18n::t('Pages-URL (TOP 25)'), I18n::t('most opened pages'), I18n::t('No pages recorded yet.'))
+                : $chart(I18n::t('Pages-URL (TOP 25)'), I18n::t('most opened pages'), Chart::hbars($pageRows, 'label', 'hits', 6)),
+            $chart(I18n::t('Connect to site from'), I18n::t('referral sources'), Chart::hbars($report['connect_from'], 'label', 'hits', 6)),
+            $donut(I18n::t('HTTP status'), I18n::t('response codes'), $statusRows, 'label', 'hits', 5),
             empty($robotRows)
-                ? $note('Robots / spiders', 'bot yang dihormati', 'Belum ada bot tercatat pada periode ini.')
-                : $chart('Robots / spiders', 'bot yang dihormati', Chart::hbars($robotRows, 'label', 'hits', 6)),
+                ? $note(I18n::t('Robots / spiders'), I18n::t('respected bots'), I18n::t('No bots recorded in this period.'))
+                : $chart(I18n::t('Robots / spiders'), I18n::t('respected bots'), Chart::hbars($robotRows, 'label', 'hits', 6)),
             self::closingPanel($report),
         ];
 
@@ -161,13 +162,13 @@ final class ReportExportService
         // ------------------------------------------------------------------ footer
         $footerY = self::HEIGHT - 12;
         $svg .= self::text(
-            Brand::MICROCOPY['export'] . ' · Dibuat ' . gmdate('Y-m-d H:i') . ' UTC · data mentah ' . (int) $period['retention_days'] . ' hari · IP pengunjung tidak pernah disimpan',
+            self::e(Brand::MICROCOPY['export']) . ' · ' . I18n::t('Generated') . ' ' . gmdate('Y-m-d H:i') . ' UTC · ' . I18n::t('raw data') . ' ' . (int) $period['retention_days'] . ' ' . I18n::t('days') . ' · ' . I18n::t('visitor IPs are never stored'),
             $m,
             $footerY,
             10,
             '#94a3b8'
         );
-        $svg .= self::text('From — Web Analytics & Monitoring', $w - $m, $footerY, 10, '#94a3b8', '400', 'end');
+        $svg .= self::text(self::e(Brand::NAME), $w - $m, $footerY, 10, '#94a3b8', '400', 'end');
 
         return $svg . '</svg>';
     }
@@ -183,10 +184,10 @@ final class ReportExportService
         $phrases = $report['search_keyphrases'] ?? [];
         if (!empty($report['plan_gates']['search']) && $phrases !== []) {
             $rows = array_map(static fn(array $r): array => ['label' => (string) $r['phrase'], 'hits' => (int) $r['hits']], $phrases);
-            return ['kind' => 'svg', 'title' => 'Search keyphrases', 'sub' => 'kata kunci pencarian', 'body' => Chart::hbars($rows, 'label', 'hits', 6)];
+            return ['kind' => 'svg', 'title' => I18n::t('Search keyphrases'), 'sub' => I18n::t('search keyphrases'), 'body' => Chart::hbars($rows, 'label', 'hits', 6)];
         }
         $rows = array_map(static fn(array $r): array => ['label' => (string) $r['weekday'], 'hits' => (int) $r['pageviews']], $report['days_of_week']);
-        return ['kind' => 'svg', 'title' => 'Days of week', 'sub' => 'pageview per hari', 'body' => Chart::hbars($rows, 'label', 'hits', 7)];
+        return ['kind' => 'svg', 'title' => I18n::t('Days of week'), 'sub' => I18n::t('pageviews per day'), 'body' => Chart::hbars($rows, 'label', 'hits', 7)];
     }
 
     /**

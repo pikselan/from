@@ -23,14 +23,14 @@ $num = static fn(int|string $n): string => number_format((int) $n, 0, ',', '.');
 <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
     <div>
         <h1 class="text-lg font-bold text-slate-900 dark:text-white">Audit log</h1>
-        <p class="text-xs text-slate-500 dark:text-slate-400"><?= $num($result['total']) ?> entri · IP dimasking untuk privasi · halaman <?= (int) $result['page'] ?> / <?= (int) $result['pages'] ?></p>
+        <p class="text-xs text-slate-500 dark:text-slate-400"><?= $num($result['total']) ?> entries · IPs masked for privacy · page <?= (int) $result['page'] ?> / <?= (int) $result['pages'] ?></p>
     </div>
     <form method="get" action="/admin/audit" class="flex items-end gap-2">
         <div>
-            <label for="q" class="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Cari aksi / email</label>
+            <label for="q" class="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Search action / email</label>
             <input id="q" type="search" name="q" value="<?= Security::e($filters['q']) ?>" placeholder="admin. atau email" class="from-input py-1.5 text-xs">
         </div>
-        <button type="submit" class="from-btn-primary py-1.5 text-xs">Cari</button>
+        <button type="submit" class="from-btn-primary py-1.5 text-xs">Search</button>
         <a href="/admin/audit" class="from-btn-secondary py-1.5 text-xs">Reset</a>
     </form>
 </div>
@@ -39,16 +39,16 @@ $num = static fn(int|string $n): string => number_format((int) $n, 0, ',', '.');
     <table class="w-full text-left text-xs">
         <thead>
         <tr class="text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500">
-            <th class="py-2 pr-3">Waktu</th>
-            <th class="py-2 pr-3">Aktor</th>
-            <th class="py-2 pr-3">Aksi</th>
+            <th class="py-2 pr-3">Time</th>
+            <th class="py-2 pr-3">Actor</th>
+            <th class="py-2 pr-3">Action</th>
             <th class="py-2 pr-3">IP</th>
             <th class="py-2">Metadata</th>
         </tr>
         </thead>
         <tbody class="divide-y divide-slate-100 dark:divide-slate-800/70">
         <?php if ($result['rows'] === []): ?>
-            <tr><td colspan="5" class="py-6 text-center text-slate-500 dark:text-slate-400">Tidak ada entri yang cocok.</td></tr>
+            <tr><td colspan="5" class="py-6 text-center text-slate-500 dark:text-slate-400">No matching entries.</td></tr>
         <?php endif; ?>
         <?php foreach ($result['rows'] as $row): ?>
             <tr>
@@ -57,7 +57,7 @@ $num = static fn(int|string $n): string => number_format((int) $n, 0, ',', '.');
                     <?php if ($row['user_id'] !== null): ?>
                         <a href="/admin/users/<?= (int) $row['user_id'] ?>" class="text-emerald-600 hover:text-emerald-700 dark:text-emerald-400"><?= Security::e((string) ($row['user_email'] ?? '—')) ?></a>
                     <?php else: ?>
-                        <span class="text-slate-500 dark:text-slate-400">sistem</span>
+                        <span class="text-slate-500 dark:text-slate-400">system</span>
                     <?php endif; ?>
                 </td>
                 <td class="py-2.5 pr-3 font-mono text-[11px]"><?= Security::e((string) $row['action']) ?></td>

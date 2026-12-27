@@ -45,6 +45,7 @@ use From\Core\Chart;
 use From\Core\Config;
 use From\Core\Crypto;
 use From\Core\Database;
+use From\Core\I18n;
 use From\Core\Security;
 use From\Core\SsrfGuard;
 use From\Services\AdminService;
@@ -971,13 +972,13 @@ if ($shouldRun('reports')) {
     );
 
     $report = ReportService::build($siteId, 2026, 3, 'premium');
-    $suite->assertSame('reports: label periode', 'Maret 2026', $report['period']['label']);
+    $suite->assertSame('reports: label periode (English default)', 'March 2026', $report['period']['label']);
     $suite->assertSame('reports: pageview bulan terpilih', 4, (int) $report['summary']['pageviews']);
     $suite->assertSame('reports: visitor unik', 3, (int) $report['summary']['unique_visitors']);
     $suite->assertSame('reports: 404 terhitung', 1, (int) $report['summary']['not_found']);
     $suite->assertSame('reports: hit bot terhitung terpisah', 2, (int) $report['summary']['bots']);
     $suite->assertSame('reports: monthly history 12 bulan', 12, count($report['monthly_history']));
-    $suite->assertSame('reports: days of month = 31 (Maret)', 31, count($report['days_of_month']));
+    $suite->assertSame('reports: days of month = 31 (March)', 31, count($report['days_of_month']));
     $suite->assertSame('reports: days of week 7 baris', 7, count($report['days_of_week']));
     $suite->assertSame('reports: hours 24 baris', 24, count($report['hours']));
     $suite->assertSame('reports: distribusi jam pukul 09', 2, (int) $report['hours'][9]['pageviews']);
@@ -1040,26 +1041,43 @@ if ($shouldRun('reports')) {
     $suite->assertContains('chart: bars menghasilkan svg', '<svg viewBox="0 0 320 80"', $bars);
     $suite->assertSame('chart: bars satu rect per baris', 2, substr_count($bars, '<rect'));
     $suite->assertContains('chart: bars menyertakan label terakhir', 'Feb 26', $bars);
-    $suite->assertContains('chart: bars kosong -> empty state', 'Belum ada data', Chart::bars([], 60));
+    $suite->assertContains('chart: bars kosong -> empty state', 'No data yet.', Chart::bars([], 60));
 
     $hbars = Chart::hbars([['label' => 'windows', 'hits' => 122], ['label' => 'macOS', 'hits' => 109]], 'label', 'hits', 5);
     $suite->assertContains('chart: hbars memuat label', 'windows', $hbars);
     $suite->assertContains('chart: hbars memformat nilai ribuan', '1.234', Chart::hbars([['label' => 'x', 'hits' => 1234]], 'label', 'hits', 3));
     $suite->assertContains('chart: donut menampilkan total', '>1.2k<', Chart::donut([['label' => 'a', 'hits' => 900], ['label' => 'b', 'hits' => 300]], 'label', 'hits', 90, 3));
     $suite->assertContains('chart: legend memuat persen', '75%', Chart::legend([['label' => 'a', 'hits' => 3], ['label' => 'b', 'hits' => 1]], 'label', 'hits', 3));
-    $suite->assertContains('chart: area butuh >= 2 titik', 'Belum ada data', Chart::area([['label' => '1', 'value' => 1]], 60));
+
+    // ------------------------------------------------------------ i18n (EN default, ID opsional)
+    $suite->assertSame('i18n: default locale English', 'en', I18n::locale());
+    $suite->assertSame('i18n: fallback ke teks Inggris', 'Never translated string', I18n::t('Never translated string'));
+    $suite->assertSame('i18n: placeholder diganti', 'Halo Raka', I18n::t('Halo :name', ['name' => 'Raka']));
+    I18n::setLocale('id');
+    $suite->assertSame('i18n: locale id aktif', 'id', I18n::locale());
+    $suite->assertSame('i18n: html lang id', 'id', I18n::htmlLang());
+    $suite->assertSame('i18n: katalog id dipakai', 'Keluar', I18n::t('Sign out'));
+    $suite->assertSame('i18n: label bulan id', 'Maret 2026', ReportService::build($siteId, 2026, 3, 'premium')['period']['label']);
+    $suite->assertSame('i18n: label hari id', 'Senin', I18n::t('Monday'));
+    $_SERVER['REQUEST_URI'] = '/app/reports?range=30d';
+    $suite->assertSame('i18n: switchUrl mempertahankan path', '/app/reports?lang=id', I18n::switchUrl('id'));
+    unset($_SERVER['REQUEST_URI']);
+    I18n::setLocale('en');
+    $suite->assertSame('i18n: kembali ke English', 'Sign out', I18n::t('Sign out'));
+
+    $suite->assertContains('chart: area butuh >= 2 titik', 'No data yet.', Chart::area([['label' => '1', 'value' => 1]], 60));
 
     $embedded = Chart::embed($bars, 10, 20, 300, 90);
     $suite->assertContains('chart: embed menambahkan posisi', '<svg x="10" y="20" width="300" height="90"', $embedded);
     $suite->assertFalse('chart: embed membuang atribut class', str_contains($embedded, 'class="w-full"'), $embedded);
-    $suite->assertContains('chart: embed fallback teks', 'Belum ada data', Chart::embed(Chart::emptyState(40), 0, 0, 100, 40));
+    $suite->assertContains('chart: embed fallback teks', 'No data yet.', Chart::embed(Chart::emptyState(40), 0, 0, 100, 40));
 
     $sheet = ReportExportService::visual($report, ['domain' => 'contoh.test']);
     $suite->assertContains('export: kanvas A4 portrait', 'width="1240" height="1754"', $sheet);
     $suite->assertContains('export: memuat domain aktif', 'contoh.test', $sheet);
-    $suite->assertContains('export: memuat label periode', 'Maret 2026', $sheet);
+    $suite->assertContains('export: memuat label periode', 'March 2026', $sheet);
     $suite->assertContains('export: memuat panel locales', 'LOCALES (TOP 25)', $sheet);
-    $suite->assertContains('export: memuat catatan privasi', 'IP pengunjung tidak pernah disimpan', $sheet);
+    $suite->assertContains('export: memuat catatan privasi', 'visitor IPs are never stored', $sheet);
     $suite->assertSame('export: semua svg tertutup', substr_count($sheet, '<svg'), substr_count($sheet, '</svg>'));
     $suite->assertSame('export: tiga belas svg (lembar + 12 panel)', 13, substr_count($sheet, '<svg'));
 }

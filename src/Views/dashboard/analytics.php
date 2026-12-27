@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use From\Core\Database;
 use From\Core\Brand;
+use From\Core\I18n;
 use From\Core\Security;
 use From\Services\AnalyticsService;
 use From\Services\SiteService;
@@ -68,7 +69,7 @@ $formatDur = static function (int $sec): string {
 $hasTraffic = (int) ($summary['pageviews'] ?? 0) > 0;
 if (!$hasTraffic): ?>
     <div class="mb-4 rounded-xl border border-dashed border-emerald-300 bg-emerald-50/70 px-4 py-3 text-xs text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300">
-        <strong><?= Security::e(Brand::MICROCOPY['empty']) ?></strong>
+        <strong><?= Security::e(t(Brand::MICROCOPY['empty'])) ?></strong>
         <span class="mt-0.5 block text-emerald-700/80 dark:text-emerald-400/80"><?= Security::e(Brand::tagline()) ?></span>
     </div>
 <?php endif; ?>
@@ -101,49 +102,49 @@ $renderDimList = static function (array $items, string $emptyMsg, string $suffix
 <?php if ($pendingDowngrade || $lockedSitesCount > 0): ?>
     <div class="mb-5 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-            <div class="font-semibold">Penyesuaian Batas Domain Aktif (Aturan Downgrade)</div>
+            <div class="font-semibold"><?= t('Active domain limit adjustment (downgrade rule)') ?></div>
             <p class="text-xs mt-0.5">
-                Terdapat <strong><?= $lockedSitesCount ?> domain terkunci</strong> karena batas paket <strong><?= Security::e((string) $plan['name']) ?></strong> (maks <?= (int) $plan['max_domains'] ?> domain aktif).
+                <?= t('There are') ?> <strong><?= $lockedSitesCount ?> <?= t('locked domains') ?></strong> <?= t('because the') ?> <strong><?= Security::e((string) $plan['name']) ?></strong> <?= t('plan allows at most') ?> <?= (int) $plan['max_domains'] ?> <?= t('active domains.') ?>
             </p>
         </div>
-        <a href="/app/billing#downgradePanel" class="from-btn-primary text-xs shrink-0">Pilih Domain Aktif</a>
+        <a href="/app/billing#downgradePanel" class="from-btn-primary text-xs shrink-0"><?= t('Choose active domains') ?></a>
     </div>
 <?php endif; ?>
 
 <?php if ($quotaStatus === 'paused'): ?>
     <div class="mb-5 rounded-xl border border-rose-300 bg-rose-50 p-4 text-sm text-rose-900 dark:border-rose-700/60 dark:bg-rose-950/40 dark:text-rose-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-            <div class="font-semibold">Pencatatan Pageview Dijeda (Kuota &amp; Grace Period Habis)</div>
-            <p class="text-xs mt-0.5">Pemakaian bulan ini mencapai <?= number_format($usedPv) ?> / <?= number_format($quotaLimit) ?> pageview. Upgrade paket untuk melanjutkan pencatatan otomatis.</p>
+            <div class="font-semibold"><?= t('Pageview ingestion paused (quota & grace period exhausted)') ?></div>
+            <p class="text-xs mt-0.5"><?= t('This month usage reached') ?> <?= number_format($usedPv) ?> / <?= number_format($quotaLimit) ?> <?= t('pageviews. Upgrade to resume automatic ingestion.') ?></p>
         </div>
-        <a href="/app/billing" class="from-btn-primary text-xs shrink-0">Upgrade Paket Sekarang</a>
+        <a href="/app/billing" class="from-btn-primary text-xs shrink-0"><?= t('Upgrade now') ?></a>
     </div>
 <?php elseif ($quotaStatus === 'grace'): ?>
     <div class="mb-5 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-            <div class="font-semibold">Kuota Bulanan 100% — Masa Tenggang (Grace Period) Aktif</div>
+            <div class="font-semibold"><?= t('Monthly quota at 100% — grace period active') ?></div>
             <p class="text-xs mt-0.5">
-                Pencatatan tetap berjalan sampai <strong><?= Security::e((string) $graceEndsAt) ?> UTC</strong>. Upgrade sebelum masa tenggang berakhir agar tidak dijeda otomatis.
+                <?= t('Ingestion keeps running until') ?> <strong><?= Security::e((string) $graceEndsAt) ?> UTC</strong>. <?= t('Upgrade before the grace period ends to avoid an automatic pause.') ?>
             </p>
         </div>
-        <a href="/app/billing" class="from-btn-primary text-xs shrink-0">Tambah Kuota / Upgrade</a>
+        <a href="/app/billing" class="from-btn-primary text-xs shrink-0"><?= t('Add quota / upgrade') ?></a>
     </div>
 <?php elseif ($quotaStatus === 'warning_80' || $usagePct >= 80): ?>
     <div class="mb-5 rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200 flex items-center justify-between gap-2">
-        <span>Pemakaian kuota bulan ini sudah mencapai <strong><?= $usagePct ?>%</strong> (<?= number_format($usedPv) ?> / <?= number_format($quotaLimit) ?> pageview).</span>
-        <a href="/app/billing" class="font-semibold underline shrink-0">Kelola Kuota</a>
+        <span><?= t('Monthly quota usage reached') ?> <strong><?= $usagePct ?>%</strong> (<?= number_format($usedPv) ?> / <?= number_format($quotaLimit) ?> <?= t('pageviews') ?>).</span>
+        <a href="/app/billing" class="font-semibold underline shrink-0"><?= t('Manage quota') ?></a>
     </div>
 <?php endif; ?>
 
 <?php if ($activeSite === null): ?>
     <div class="from-card p-10 text-center space-y-4">
-        <h2 class="text-lg font-bold text-slate-900 dark:text-white">Belum Ada Domain Terdaftar</h2>
+        <h2 class="text-lg font-bold text-slate-900 dark:text-white"><?= t('No domains registered yet') ?></h2>
         <p class="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-            Tambahkan domain pertama Anda dan pasang snippet <code>&lt;script defer src=".../t.js"&gt;&lt;/script&gt;</code> untuk mulai melihat analitik real-time.
+            <?= t('Add your first domain and install the snippet') ?> <code>&lt;script defer src=".../t.js"&gt;&lt;/script&gt;</code> <?= t('to start seeing real-time analytics.') ?>
         </p>
         <div class="flex justify-center gap-3">
-            <a href="/app/sites?new=1" class="from-btn-primary">Tambah Domain Pertama</a>
-            <a href="/demo" class="from-btn-secondary">Coba Live Tracking Tester</a>
+            <a href="/app/sites?new=1" class="from-btn-primary"><?= t('Add your first domain') ?></a>
+            <a href="/demo" class="from-btn-secondary"><?= t('Try the live tracking tester') ?></a>
         </div>
     </div>
 <?php else: ?>
@@ -170,7 +171,7 @@ $renderDimList = static function (array $items, string $emptyMsg, string $suffix
         <div class="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 dark:border-slate-800 dark:bg-slate-900 text-xs">
             <?php
             $siteQ = 'site_id=' . (int) $activeSite['id'];
-            $ranges = ['today' => 'Hari ini', '7d' => '7 Hari', '30d' => '30 Hari'];
+            $ranges = ['today' => t('Today'), '7d' => t('7 days'), '30d' => t('30 days')];
             foreach ($ranges as $rk => $rlabel):
                 $isAct = ($analytics['range']['range'] ?? '7d') === $rk;
             ?>
@@ -190,7 +191,7 @@ $renderDimList = static function (array $items, string $emptyMsg, string $suffix
             <a href="/api/export.php?site_id=<?= (int) $activeSite['id'] ?>&format=csv&from=<?= Security::e((string) $analytics['range']['from']) ?>&to=<?= Security::e((string) $analytics['range']['to']) ?>"
                class="from-btn-secondary text-xs">Export CSV</a>
         <?php else: ?>
-            <a href="/app/billing" class="from-btn-ghost text-xs opacity-75" title="Tersedia di Starter &amp; Premium">Export CSV (Starter)</a>
+            <a href="/app/billing" class="from-btn-ghost text-xs opacity-75" title="<?= Security::e(t('Available on Starter & Premium')) ?>">Export CSV (Starter)</a>
         <?php endif; ?>
 
         <!-- Export XLSX -->
@@ -198,13 +199,13 @@ $renderDimList = static function (array $items, string $emptyMsg, string $suffix
             <a href="/api/export.php?site_id=<?= (int) $activeSite['id'] ?>&format=xlsx&from=<?= Security::e((string) $analytics['range']['from']) ?>&to=<?= Security::e((string) $analytics['range']['to']) ?>"
                class="from-btn-secondary text-xs">Export .xlsx</a>
         <?php else: ?>
-            <a href="/app/billing" class="from-btn-ghost text-xs opacity-75" title="Khusus paket Premium">Export .xlsx (Premium)</a>
+            <a href="/app/billing" class="from-btn-ghost text-xs opacity-75" title="<?= Security::e(t('Premium plan only')) ?>">Export .xlsx (Premium)</a>
         <?php endif; ?>
 
         <!-- Share Link Button -->
         <?php if (!empty($gates['share_link'])): ?>
             <button type="button" id="createShareBtn" class="from-btn-secondary text-xs" data-site-id="<?= (int) $activeSite['id'] ?>" data-csrf="<?= Security::e($csrfToken) ?>">
-                <?= $activeShare !== null ? 'Salin Share Link' : 'Buat Share Link' ?>
+                <?= $activeShare !== null ? t('Copy share link') : t('Create share link') ?>
             </button>
         <?php endif; ?>
     </div>
@@ -215,49 +216,49 @@ $renderDimList = static function (array $items, string $emptyMsg, string $suffix
     <input type="hidden" name="site_id" value="<?= (int) $activeSite['id'] ?>">
     <input type="hidden" name="range" value="custom">
     <div class="flex items-center gap-2 text-xs">
-        <label class="text-slate-500">Dari:</label>
+        <label class="text-slate-500"><?= t('From:') ?></label>
         <input type="date" name="from" value="<?= Security::e((string) $analytics['range']['from']) ?>" class="from-input py-1 text-xs">
     </div>
     <div class="flex items-center gap-2 text-xs">
-        <label class="text-slate-500">Sampai:</label>
+        <label class="text-slate-500"><?= t('To:') ?></label>
         <input type="date" name="to" value="<?= Security::e((string) $analytics['range']['to']) ?>" class="from-input py-1 text-xs">
     </div>
-    <button type="submit" class="from-btn-primary text-xs">Terapkan</button>
-    <span class="text-[11px] text-slate-400">Timezone domain: <?= Security::e((string) $activeSite['timezone']) ?> &middot; Retensi paket: <?= (int) $plan['retention_days'] ?> hari</span>
+    <button type="submit" class="from-btn-primary text-xs"><?= t('Apply') ?></button>
+    <span class="text-[11px] text-slate-400"><?= t('Domain timezone') ?>: <?= Security::e((string) $activeSite['timezone']) ?> &middot; <?= t('Plan retention') ?>: <?= (int) $plan['retention_days'] ?> <?= t('days') ?></span>
 </form>
 
 <!-- Share Link Inline Banner (if active or just generated) -->
 <div id="shareLinkBanner" class="<?= $activeShare !== null ? '' : 'hidden' ?> mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-2.5 text-xs dark:border-emerald-800/60 dark:bg-emerald-950/30">
     <div class="flex items-center gap-2 truncate">
-        <span class="font-semibold text-emerald-800 dark:text-emerald-300">Share Link Read-Only:</span>
+        <span class="font-semibold text-emerald-800 dark:text-emerald-300"><?= t('Read-only share link') ?>:</span>
         <a id="shareLinkUrl" target="_blank" href="<?= $activeShare !== null ? '/share/' . Security::e((string) $activeShare['token']) : '#' ?>" class="font-mono underline text-emerald-700 dark:text-emerald-400 truncate">
             <?= $activeShare !== null ? Security::e($appUrl . '/share/' . $activeShare['token']) : '' ?>
         </a>
     </div>
-    <button type="button" id="revokeShareBtn" class="text-rose-600 hover:underline dark:text-rose-400 shrink-0" data-site-id="<?= (int) $activeSite['id'] ?>" data-csrf="<?= Security::e($csrfToken) ?>">Nonaktifkan</button>
+    <button type="button" id="revokeShareBtn" class="text-rose-600 hover:underline dark:text-rose-400 shrink-0" data-site-id="<?= (int) $activeSite['id'] ?>" data-csrf="<?= Security::e($csrfToken) ?>"><?= t('Disable') ?></button>
 </div>
 
 <!-- 4 KPI Cards -->
 <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 mb-6">
     <div class="from-card p-5">
-        <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Unique Visitors</div>
+        <div class="text-xs font-medium text-slate-500 dark:text-slate-400"><?= t('Unique visitors') ?></div>
         <div class="mt-2 text-3xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums"><?= number_format((int) $kpis['unique_visitors']) ?></div>
-        <div class="mt-1 text-[11px] text-slate-400">Hash privasi harian (tanpa simpan IP)</div>
+        <div class="mt-1 text-[11px] text-slate-400"><?= t('Daily privacy hash (no IP stored)') ?></div>
     </div>
     <div class="from-card p-5">
-        <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Total Pageviews</div>
+        <div class="text-xs font-medium text-slate-500 dark:text-slate-400"><?= t('Total pageviews') ?></div>
         <div class="mt-2 text-3xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums"><?= number_format((int) $kpis['pageviews']) ?></div>
-        <div class="mt-1 text-[11px] text-slate-400"><?= number_format((int) $kpis['sessions']) ?> sesi tercatat</div>
+        <div class="mt-1 text-[11px] text-slate-400"><?= number_format((int) $kpis['sessions']) ?> <?= t('sessions recorded') ?></div>
     </div>
     <div class="from-card p-5">
-        <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Bounce Rate</div>
+        <div class="text-xs font-medium text-slate-500 dark:text-slate-400"><?= t('Bounce rate') ?></div>
         <div class="mt-2 text-3xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums"><?= number_format((float) $kpis['bounce_rate'], 1) ?>%</div>
-        <div class="mt-1 text-[11px] text-slate-400">Sesi 1 halaman</div>
+        <div class="mt-1 text-[11px] text-slate-400"><?= t('Single-page sessions') ?></div>
     </div>
     <div class="from-card p-5">
-        <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Rata-rata Durasi Aktif</div>
+        <div class="text-xs font-medium text-slate-500 dark:text-slate-400"><?= t('Average active duration') ?></div>
         <div class="mt-2 text-3xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums"><?= Security::e($formatDur((int) $kpis['avg_duration_sec'])) ?></div>
-        <div class="mt-1 text-[11px] text-slate-400">Heartbeat tab aktif</div>
+        <div class="mt-1 text-[11px] text-slate-400"><?= t('Active tab heartbeat') ?></div>
     </div>
 </div>
 
@@ -265,8 +266,8 @@ $renderDimList = static function (array $items, string $emptyMsg, string $suffix
 <div class="from-card p-5 mb-6">
     <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
         <div>
-            <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Trafik Harian (Pageviews &amp; Unique Visitors)</h2>
-            <p class="text-xs text-slate-400"><?= Security::e((string) $analytics['range']['from']) ?> s/d <?= Security::e((string) $analytics['range']['to']) ?> (<?= Security::e((string) $activeSite['timezone']) ?>)</p>
+            <h2 class="text-sm font-semibold text-slate-900 dark:text-white"><?= t('Daily traffic (pageviews & unique visitors)') ?></h2>
+            <p class="text-xs text-slate-400"><?= Security::e((string) $analytics['range']['from']) ?> → <?= Security::e((string) $analytics['range']['to']) ?> (<?= Security::e((string) $activeSite['timezone']) ?>)</p>
         </div>
         <div class="flex items-center gap-4 text-xs">
             <span class="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300"><span class="h-2.5 w-2.5 rounded-full bg-emerald-500"></span> Pageviews</span>
@@ -280,44 +281,44 @@ $renderDimList = static function (array $items, string $emptyMsg, string $suffix
 <div class="grid gap-5 lg:grid-cols-2 mb-6">
     <!-- Top Pages -->
     <div class="from-card p-5">
-        <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-4">Halaman Terpopuler (Top Pages)</h3>
-        <?php $renderDimList($dims['page'] ?? [], 'Belum ada pageview pada rentang ini.'); ?>
+        <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-4"><?= t('Top pages') ?></h3>
+        <?php $renderDimList($dims['page'] ?? [], t('No pageviews in this range.')); ?>
     </div>
 
     <!-- Top Referrers (Starter+) -->
     <div class="from-card p-5">
         <div class="flex items-center justify-between mb-4">
-            <h3 class="text-sm font-semibold text-slate-900 dark:text-white">Sumber Referrer</h3>
+            <h3 class="text-sm font-semibold text-slate-900 dark:text-white"><?= t('Referrer sources') ?></h3>
             <?php if (empty($gates['starter_dimensions'])): ?>
                 <span class="from-badge bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">Starter+</span>
             <?php endif; ?>
         </div>
         <?php if (!empty($gates['starter_dimensions'])): ?>
-            <?php $renderDimList($dims['referrer'] ?? [], 'Belum ada data referrer.'); ?>
+            <?php $renderDimList($dims['referrer'] ?? [], t('No referrer data yet.')); ?>
         <?php else: ?>
             <div class="rounded-xl border border-dashed border-slate-200 p-6 text-center dark:border-slate-800 space-y-2">
-                <p class="text-xs text-slate-500 dark:text-slate-400">Analisis Referrer, OS, Browser, dan UTM tersedia mulai paket Starter.</p>
-                <a href="/app/billing" class="from-btn-primary text-xs">Upgrade ke Starter (Rp25.000/bln)</a>
+                <p class="text-xs text-slate-500 dark:text-slate-400"><?= t('Referrer, OS, browser, and UTM analysis is available from the Starter plan.') ?></p>
+                <a href="/app/billing" class="from-btn-primary text-xs"><?= t('Upgrade to Starter (Rp25,000/mo)') ?></a>
             </div>
         <?php endif; ?>
     </div>
 
     <!-- Countries & Cities -->
     <div class="from-card p-5">
-        <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-4">Negara Pengunjung</h3>
-        <?php $renderDimList($dims['country'] ?? [], 'Belum ada data lokasi GeoIP.'); ?>
+        <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-4"><?= t('Visitor countries') ?></h3>
+        <?php $renderDimList($dims['country'] ?? [], t('No GeoIP location data yet.')); ?>
 
         <div class="mt-6 pt-5 border-t border-slate-100 dark:border-slate-800">
             <div class="flex items-center justify-between mb-3">
-                <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Kota (GeoLite2 / CDN)</h4>
+                <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400"><?= t('Cities (GeoLite2 / CDN)') ?></h4>
                 <?php if (empty($gates['city'])): ?>
                     <span class="from-badge bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">Premium</span>
                 <?php endif; ?>
             </div>
             <?php if (!empty($gates['city'])): ?>
-                <?php $renderDimList($dims['city'] ?? [], 'Data kota belum tersedia (pasang GeoLite2-City.mmdb atau header CDN).'); ?>
+                <?php $renderDimList($dims['city'] ?? [], t('City data is not available yet (install GeoLite2-City.mmdb or send CDN headers).')); ?>
             <?php else: ?>
-                <p class="text-xs text-slate-400 dark:text-slate-500">Metrik kota tersedia khusus paket <a href="/app/billing" class="text-emerald-600 underline dark:text-emerald-400">Premium</a>.</p>
+                <p class="text-xs text-slate-400 dark:text-slate-500"><?= t('City metrics are available on the') ?> <a href="/app/billing" class="text-emerald-600 underline dark:text-emerald-400">Premium</a> <?= t('plan.') ?></p>
             <?php endif; ?>
         </div>
     </div>
@@ -325,18 +326,18 @@ $renderDimList = static function (array $items, string $emptyMsg, string $suffix
     <!-- Devices, Browser & OS -->
     <div class="from-card p-5 space-y-6">
         <div>
-            <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-3">Tipe Perangkat</h3>
-            <?php $renderDimList($dims['device'] ?? [], 'Belum ada data perangkat.'); ?>
+            <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-3"><?= t('Device type') ?></h3>
+            <?php $renderDimList($dims['device'] ?? [], t('No device data yet.')); ?>
         </div>
         <?php if (!empty($gates['starter_dimensions'])): ?>
             <div class="grid gap-4 sm:grid-cols-2 pt-4 border-t border-slate-100 dark:border-slate-800">
                 <div>
                     <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">Browser</h4>
-                    <?php $renderDimList(array_slice($dims['browser'] ?? [], 0, 5), 'Belum ada data browser.'); ?>
+                    <?php $renderDimList(array_slice($dims['browser'] ?? [], 0, 5), t('No browser data yet.')); ?>
                 </div>
                 <div>
-                    <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">Sistem Operasi</h4>
-                    <?php $renderDimList(array_slice($dims['os'] ?? [], 0, 5), 'Belum ada data OS.'); ?>
+                    <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3"><?= t('Operating systems') ?></h4>
+                    <?php $renderDimList(array_slice($dims['os'] ?? [], 0, 5), t('No OS data yet.')); ?>
                 </div>
             </div>
         <?php endif; ?>
@@ -347,10 +348,10 @@ $renderDimList = static function (array $items, string $emptyMsg, string $suffix
 <div class="grid gap-5 lg:grid-cols-3">
     <!-- UTM -->
     <div class="from-card p-5">
-        <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-3">Kampanye UTM</h3>
+        <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-3"><?= t('UTM campaigns') ?></h3>
         <?php if (!empty($gates['starter_dimensions'])): ?>
             <?php $utmItems = $dims['utm_source'] ?? []; ?>
-            <?php $renderDimList($utmItems, 'Belum ada kunjungan ber-parameter utm_source.'); ?>
+            <?php $renderDimList($utmItems, t('No visits with a utm_source parameter yet.')); ?>
             <?php if (!empty($dims['utm_campaign'])): ?>
                 <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800">
                     <div class="text-[11px] font-semibold uppercase text-slate-400 mb-2">UTM Campaign</div>
@@ -358,7 +359,7 @@ $renderDimList = static function (array $items, string $emptyMsg, string $suffix
                 </div>
             <?php endif; ?>
         <?php else: ?>
-            <p class="text-xs text-slate-400">Tersedia di paket <a href="/app/billing" class="text-emerald-600 underline">Starter</a> &amp; <a href="/app/billing" class="text-emerald-600 underline">Premium</a>.</p>
+            <p class="text-xs text-slate-400"><?= t('Available on') ?> <a href="/app/billing" class="text-emerald-600 underline">Starter</a> &amp; <a href="/app/billing" class="text-emerald-600 underline">Premium</a>.</p>
         <?php endif; ?>
     </div>
 
@@ -371,16 +372,16 @@ $renderDimList = static function (array $items, string $emptyMsg, string $suffix
             <?php endif; ?>
         </div>
         <?php if (!empty($gates['custom_events'])): ?>
-            <?php $renderDimList($dims['event'] ?? [], 'Belum ada custom event. Panggil window.from.track("nama_event").'); ?>
+            <?php $renderDimList($dims['event'] ?? [], t('No custom events yet. Call window.from.track("event_name").')); ?>
         <?php else: ?>
-            <p class="text-xs text-slate-400">Lacak konversi &amp; klik tombol khusus dengan <code>from.track()</code> di paket <a href="/app/billing" class="text-emerald-600 underline">Premium</a>.</p>
+            <p class="text-xs text-slate-400"><?= t('Track conversions and button clicks with') ?> <code>from.track()</code> <?= t('on the') ?> <a href="/app/billing" class="text-emerald-600 underline">Premium</a> <?= t('plan.') ?></p>
         <?php endif; ?>
     </div>
 
     <!-- 404 Traffic -->
     <div class="from-card p-5">
-        <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-3">Trafik Halaman 404</h3>
-        <?php $renderDimList($dims['404_path'] ?? [], 'Tidak ada event 404 pada rentang ini.'); ?>
+        <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-3"><?= t('404 page traffic') ?></h3>
+        <?php $renderDimList($dims['404_path'] ?? [], t('No 404 events in this range.')); ?>
     </div>
 </div>
 
@@ -433,9 +434,9 @@ $renderDimList = static function (array $items, string $emptyMsg, string $suffix
                     shareUrlEl.textContent = url;
                     shareBanner.classList.remove('hidden');
                     if (navigator.clipboard) { navigator.clipboard.writeText(url).catch(function(){}); }
-                    if (window.FromApp) window.FromApp.toast('Share link siap disalin: ' + url, 'success');
+                    if (window.FromApp) window.FromApp.toast(<?= json_encode(t('Share link ready to copy: ')) ?> + url, 'success');
                 } else {
-                    if (window.FromApp) window.FromApp.toast((j.error && j.error.message) || 'Gagal membuat share link.', 'error');
+                    if (window.FromApp) window.FromApp.toast((j.error && j.error.message) || <?= json_encode(t('Failed to create the share link.')) ?>, 'error');
                 }
             });
         });
@@ -452,7 +453,7 @@ $renderDimList = static function (array $items, string $emptyMsg, string $suffix
             }).then(function (r) { return r.json(); }).then(function (j) {
                 if (j.ok) {
                     shareBanner.classList.add('hidden');
-                    if (window.FromApp) window.FromApp.toast('Share link dinonaktifkan.', 'info');
+                    if (window.FromApp) window.FromApp.toast(<?= json_encode(t('Share link disabled.')) ?>, 'info');
                 }
             });
         });

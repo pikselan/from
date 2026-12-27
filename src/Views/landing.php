@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use From\Core\Brand;
 use From\Core\Config;
+use From\Core\I18n;
 use From\Core\Security;
 use From\Services\SettingsService;
 
@@ -13,7 +14,7 @@ $plans = Config::plans();
 $isLoggedIn = !empty($currentUser);
 ?>
 <!DOCTYPE html>
-<html lang="id" class="h-full">
+<html lang="<?= I18n::htmlLang() ?>" class="h-full">
 <head>
     <meta charset="UTF-8">
     <link rel="icon" href="/favicon.ico" sizes="32x32">
@@ -35,7 +36,7 @@ $isLoggedIn = !empty($currentUser);
     </script>
     <link rel="stylesheet" href="/assets/css/app.css">
 </head>
-<body class="min-h-full font-sans antialiased">
+<body class="min-h-full font-sans antialiased bg-slate-50 text-slate-900 dark:bg-[#0b1210] dark:text-slate-100">
     <!-- Top Navigation -->
     <header class="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur dark:border-slate-800/80 dark:bg-[#0a100f]/85">
         <div class="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
@@ -47,21 +48,22 @@ $isLoggedIn = !empty($currentUser);
                 <span class="from-badge bg-emerald-50 text-emerald-700 border border-emerald-200/70 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800">Privacy-First</span>
             </a>
             <nav class="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600 dark:text-slate-300">
-                <a href="#fitur" class="hover:text-emerald-600 dark:hover:text-emerald-400">Fitur</a>
-                <a href="#privasi" class="hover:text-emerald-600 dark:hover:text-emerald-400">Privasi</a>
-                <a href="#harga" class="hover:text-emerald-600 dark:hover:text-emerald-400">Harga</a>
-                <a href="/demo" class="hover:text-emerald-600 dark:hover:text-emerald-400">Demo Snippet</a>
+                <a href="#fitur" class="hover:text-emerald-600 dark:hover:text-emerald-400"><?= t('Features') ?></a>
+                <a href="#privasi" class="hover:text-emerald-600 dark:hover:text-emerald-400"><?= t('Privacy') ?></a>
+                <a href="#harga" class="hover:text-emerald-600 dark:hover:text-emerald-400"><?= t('Pricing') ?></a>
+                <a href="/demo" class="hover:text-emerald-600 dark:hover:text-emerald-400"><?= t('Snippet demo') ?></a>
             </nav>
             <div class="flex items-center gap-2.5">
-                <button id="landingThemeToggle" type="button" class="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800" aria-label="Toggle Tema">
+                <?php $variant = 'bare'; require __DIR__ . '/partials/lang-switcher.php'; ?>
+                <button id="landingThemeToggle" type="button" class="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800" aria-label="<?= Security::e(t('Toggle theme')) ?>">
                     <svg class="h-4 w-4 hidden dark:block" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
                     <svg class="h-4 w-4 block dark:hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
                 </button>
                 <?php if ($isLoggedIn): ?>
-                    <a href="/app" class="from-btn-primary">Buka Dashboard</a>
+                    <a href="/app" class="from-btn-primary"><?= t('Open dashboard') ?></a>
                 <?php else: ?>
-                    <a href="/login" class="from-btn-secondary">Masuk</a>
-                    <a href="/register" class="from-btn-primary">Mulai Gratis</a>
+                    <a href="/login" class="from-btn-secondary"><?= t('Sign in') ?></a>
+                    <a href="/register" class="from-btn-primary"><?= t('Start free') ?></a>
                 <?php endif; ?>
             </div>
         </div>
@@ -73,30 +75,30 @@ $isLoggedIn = !empty($currentUser);
             <div class="lg:col-span-6 space-y-6">
                 <div class="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
                     <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
-                    <?= Security::e(Brand::PHILOSOPHY) ?> &middot; Privacy-First &middot; Multi-Tenant SaaS
+                    <?= Security::e(Brand::PHILOSOPHY) ?> &middot; <?= t('Privacy-first') ?> &middot; <?= t('Multi-tenant SaaS') ?>
                 </div>
                 <p class="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-600 dark:text-emerald-400"><?= Security::e(Brand::tagline()) ?></p>
                 <h1 class="text-4xl font-extrabold tracking-tight text-slate-900 sm:text-5xl dark:text-white leading-[1.1]">
                     <span class="text-emerald-600 dark:text-emerald-400">From</span> — Web Analytics &amp; Monitoring
                 </h1>
                 <p class="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed">
-                    Privacy-first multi-tenant web analytics, SEO diagnostic lite, security header &amp; TLS hygiene, uptime/latency monitoring, dan automated reporting — dari data mentah menjadi laporan yang jelas, tanpa cookie intrusif atau penyimpanan IP mentah.
+                    <?= t('Privacy-first multi-tenant web analytics, SEO diagnostic lite, security header & TLS hygiene, uptime/latency monitoring, and automated reporting — from raw data to clear reports, without intrusive cookies or stored raw IPs.') ?>
                 </p>
                 <div class="flex flex-wrap items-center gap-3 pt-2">
                     <?php if ($isLoggedIn): ?>
-                        <a href="/app" class="from-btn-primary px-5 py-2.5">Masuk ke Dashboard</a>
+                        <a href="/app" class="from-btn-primary px-5 py-2.5"><?= t('Open dashboard') ?></a>
                     <?php else: ?>
-                        <a href="/register" class="from-btn-primary px-5 py-2.5">Daftar Gratis (Rp0/bln)</a>
-                        <a href="/login?demo=1" class="from-btn-secondary px-5 py-2.5">Coba Demo Langsung</a>
+                        <a href="/register" class="from-btn-primary px-5 py-2.5"><?= t('Sign up free (Rp0/mo)') ?></a>
+                        <a href="/login?demo=1" class="from-btn-secondary px-5 py-2.5"><?= t('Try the live demo') ?></a>
                     <?php endif; ?>
                 </div>
                 <div class="rounded-xl border border-slate-200 bg-slate-900 px-4 py-3 text-xs font-mono text-emerald-300 dark:border-slate-700 overflow-x-auto">
                     &lt;script defer data-site-id="a7f3c912e04b8d21" src="<?= Security::e(rtrim((string) Config::get('app.url'), '/')) ?>/t.js"&gt;&lt;/script&gt;
                 </div>
                 <div class="flex flex-wrap gap-x-6 gap-y-2 text-xs text-slate-500 dark:text-slate-400">
-                    <span>&#10003; Hash IP Harian Berotasi (SHA-256)</span>
-                    <span>&#10003; Roll-up DB Cepat</span>
-                    <span>&#10003; Proteksi SSRF Ketat</span>
+                    <span>&#10003; <?= t('Rotating daily IP hash (SHA-256)') ?></span>
+                    <span>&#10003; <?= t('Fast roll-up storage') ?></span>
+                    <span>&#10003; <?= t('Strict SSRF protection') ?></span>
                 </div>
             </div>
 
@@ -128,11 +130,11 @@ $isLoggedIn = !empty($currentUser);
                         <div class="rounded-lg bg-slate-50 p-3 dark:bg-slate-900/70">
                             <div class="text-[11px] text-slate-500">Security</div>
                             <div class="text-xl font-bold text-emerald-600">A <span class="text-xs font-normal text-slate-400">95/100</span></div>
-                            <div class="text-[11px] text-slate-500">TLS 78 hari</div>
+                            <div class="text-[11px] text-slate-500"><?= t('TLS 78 days') ?></div>
                         </div>
                         <div class="rounded-lg bg-slate-50 p-3 dark:bg-slate-900/70">
                             <div class="text-[11px] text-slate-500">Uptime 30d</div>
-                            <div class="text-xl font-bold text-emerald-600">99,98%</div>
+                            <div class="text-xl font-bold text-emerald-600">99.98%</div>
                             <div class="text-[11px] text-slate-500">142ms TTFB</div>
                         </div>
                     </div>
@@ -155,7 +157,7 @@ $isLoggedIn = !empty($currentUser);
                     <div class="mt-3 flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500">
                         <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-emerald-500"></span> Pageviews</span>
                         <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-indigo-500"></span> Unique Visitors</span>
-                        <span class="font-medium text-slate-700 dark:text-slate-300">SEO 92/100 &middot; 0 Insiden Aktif</span>
+                        <span class="font-medium text-slate-700 dark:text-slate-300"><?= t('SEO 92/100') ?> &middot; <?= t('0 active incidents') ?></span>
                     </div>
                 </div>
             </div>
@@ -165,8 +167,8 @@ $isLoggedIn = !empty($currentUser);
     <!-- 4 Pillars -->
     <section id="fitur" class="mx-auto max-w-6xl px-4 py-16 sm:px-6">
         <div class="text-center max-w-2xl mx-auto mb-12">
-            <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">Empat Pilar dalam Satu Rilis Awal</h2>
-            <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">Ringan bagi pengunjung, transparan bagi pemilik website, dan aman secara default.</p>
+            <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white"><?= t('Four pillars, one platform') ?></h2>
+            <p class="mt-2 text-sm text-slate-600 dark:text-slate-400"><?= t('Light on visitors, transparent for site owners, and secure by default.') ?></p>
         </div>
         <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             <?php
@@ -184,7 +186,7 @@ $isLoggedIn = !empty($currentUser);
                     <div class="h-10 w-10 rounded-lg flex items-center justify-center font-bold <?= $pillarColors[$key] ?>"><?= $index + 1 ?></div>
                     <h3 class="font-bold text-slate-900 dark:text-white"><?= Security::e($module['label']) ?></h3>
                     <p class="text-[11px] font-semibold uppercase tracking-wide text-emerald-600 dark:text-emerald-400"><?= Security::e($module['tagline']) ?></p>
-                    <p class="text-xs leading-relaxed text-slate-600 dark:text-slate-400"><?= Security::e($module['description']) ?></p>
+                    <p class="text-xs leading-relaxed text-slate-600 dark:text-slate-400"><?= Security::e(t((string) $module['description'])) ?></p>
                 </div>
             <?php endforeach; ?>
         </div>
@@ -195,7 +197,7 @@ $isLoggedIn = !empty($currentUser);
                 <h3 class="text-sm font-bold text-slate-900 dark:text-white"><?= Security::e($reporting['label']) ?></h3>
                 <p class="text-[11px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400"><?= Security::e($reporting['tagline']) ?></p>
             </div>
-            <p class="max-w-xl text-xs text-slate-600 dark:text-slate-400"><?= Security::e($reporting['description']) ?> <?= Security::e(Brand::MICROCOPY['export']) ?></p>
+            <p class="max-w-xl text-xs text-slate-600 dark:text-slate-400"><?= Security::e(t((string) $reporting['description'])) ?> <?= Security::e(t(Brand::MICROCOPY['export'])) ?></p>
         </div>
     </section>
 
@@ -204,26 +206,26 @@ $isLoggedIn = !empty($currentUser);
         <div class="mx-auto max-w-6xl px-4 sm:px-6">
             <div class="grid gap-8 lg:grid-cols-3">
                 <div>
-                    <span class="from-badge bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">Invariant Privasi & Keamanan</span>
-                    <h2 class="mt-3 text-2xl font-bold text-slate-900 dark:text-white">Dibangun Menghormati Privasi & Skala</h2>
-                    <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">Arsitektur memisahkan raw event berumur pendek dari roll-up harian, tanpa jejak IP mentah, dengan validasi Origin & proteksi SSRF berlapis.</p>
+                    <span class="from-badge bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300"><?= t('Privacy & security invariants') ?></span>
+                    <h2 class="mt-3 text-2xl font-bold text-slate-900 dark:text-white"><?= t('Built to respect privacy and scale') ?></h2>
+                    <p class="mt-2 text-sm text-slate-600 dark:text-slate-400"><?= t('The architecture separates short-lived raw events from daily roll-ups, keeps no raw IP trail, and layers Origin validation with SSRF protection.') ?></p>
                 </div>
                 <div class="lg:col-span-2 grid gap-4 sm:grid-cols-2">
                     <div class="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
-                        <div class="font-semibold text-sm text-slate-900 dark:text-white">Tanpa Penyimpanan IP Mentah</div>
-                        <p class="mt-1 text-xs text-slate-600 dark:text-slate-400">Visitor hash harian <code>SHA256(IP + UA + site_id + YYYY-MM-DD + salt)</code> otomatis berganti setiap hari.</p>
+                        <div class="font-semibold text-sm text-slate-900 dark:text-white"><?= t('No raw IP storage') ?></div>
+                        <p class="mt-1 text-xs text-slate-600 dark:text-slate-400"><?= t('Daily visitor hash') ?> <code>SHA256(IP + UA + site_id + YYYY-MM-DD + salt)</code> <?= t('rotates automatically every day.') ?></p>
                     </div>
                     <div class="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
-                        <div class="font-semibold text-sm text-slate-900 dark:text-white">Validasi Origin & CORS Ketat</div>
-                        <p class="mt-1 text-xs text-slate-600 dark:text-slate-400">Collector menolak request dari domain tak terdaftar dan hanya memantulkan origin yang cocok dengan <code>site_key</code>.</p>
+                        <div class="font-semibold text-sm text-slate-900 dark:text-white"><?= t('Strict Origin & CORS validation') ?></div>
+                        <p class="mt-1 text-xs text-slate-600 dark:text-slate-400"><?= t('The collector rejects requests from unregistered domains and only echoes an origin that matches the') ?> <code>site_key</code>.</p>
                     </div>
                     <div class="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
-                        <div class="font-semibold text-sm text-slate-900 dark:text-white">SSRF Guard pada Semua Probe</div>
-                        <p class="mt-1 text-xs text-slate-600 dark:text-slate-400">Memblokir IP privat, loopback, link-local & metadata cloud, timeout maks 10 detik, batas 1 MB.</p>
+                        <div class="font-semibold text-sm text-slate-900 dark:text-white"><?= t('SSRF guard on every probe') ?></div>
+                        <p class="mt-1 text-xs text-slate-600 dark:text-slate-400"><?= t('Blocks private IPs, loopback, link-local and cloud metadata ranges, with a 10-second timeout and 1 MB cap.') ?></p>
                     </div>
                     <div class="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
-                        <div class="font-semibold text-sm text-slate-900 dark:text-white">Anti-Boncos & Grace Period</div>
-                        <p class="mt-1 text-xs text-slate-600 dark:text-slate-400">Saat kuota 100%, grace period 3 hari aktif dengan peringatan dashboard sebelum pencatatan dijeda sementara.</p>
+                        <div class="font-semibold text-sm text-slate-900 dark:text-white"><?= t('Quota guard & grace period') ?></div>
+                        <p class="mt-1 text-xs text-slate-600 dark:text-slate-400"><?= t('At 100% quota a 3-day grace period starts with dashboard warnings before ingestion is paused.') ?></p>
                     </div>
                 </div>
             </div>
@@ -233,8 +235,8 @@ $isLoggedIn = !empty($currentUser);
     <!-- Pricing 3 Tiers -->
     <section id="harga" class="mx-auto max-w-6xl px-4 py-16 sm:px-6">
         <div class="text-center max-w-2xl mx-auto mb-12">
-            <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">Paket Transparan dalam Rupiah</h2>
-            <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">Mulai gratis selamanya, tingkatkan kapan saja dengan verifikasi pembayaran manual atau webhook gateway idempoten.</p>
+            <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white"><?= t('Transparent plans in Rupiah') ?></h2>
+            <p class="mt-2 text-sm text-slate-600 dark:text-slate-400"><?= t('Start free forever and upgrade anytime with manual payment verification or idempotent gateway webhooks.') ?></p>
         </div>
         <div class="grid gap-6 lg:grid-cols-3">
             <!-- Free -->
@@ -243,38 +245,38 @@ $isLoggedIn = !empty($currentUser);
                     <div class="flex items-center justify-between">
                         <h3 class="text-lg font-bold">Free</h3>
                         <p class="mt-1 text-[11px] font-semibold uppercase tracking-wide text-emerald-600 dark:text-emerald-400"><?= Security::e((string) ($plans['free']['tagline'] ?? 'Start From the essentials.')) ?></p>
-                        <span class="from-badge bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">Pemula</span>
+                        <span class="from-badge bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"><?= t('Beginner') ?></span>
                     </div>
                     <div class="mt-4 flex items-baseline gap-1">
                         <span class="text-3xl font-extrabold">Rp0</span>
-                        <span class="text-xs text-slate-500">/bulan</span>
+                        <span class="text-xs text-slate-500"><?= t('/mo') ?></span>
                     </div>
                     <ul class="mt-6 space-y-2.5 text-sm text-slate-600 dark:text-slate-300">
-                        <li>&#10003; <strong>1</strong> domain aktif</li>
-                        <li>&#10003; <strong>10.000</strong> pageview/bulan</li>
+                        <li>&#10003; <strong>1</strong> <?= t('active domains') ?></li>
+                        <li>&#10003; <strong>10.000</strong> <?= t('pageviews/month') ?></li>
                         <li>&#10003; Retensi data <strong>14 hari</strong></li>
                         <li>&#10003; Metrik inti &amp; real-time (5 menit)</li>
-                        <li>&#10003; Audit SEO &amp; keamanan manual (1x/hari)</li>
-                        <li class="text-slate-400 dark:text-slate-500">&mdash; Tanpa export CSV / share link</li>
-                        <li class="text-slate-400 dark:text-slate-500">&mdash; Tanpa alert uptime otomatis</li>
+                        <li>&#10003; <?= t('Manual SEO & security audits (once a day)') ?></li>
+                        <li class="text-slate-400 dark:text-slate-500">&mdash; <?= t('No CSV export / share link') ?></li>
+                        <li class="text-slate-400 dark:text-slate-500">&mdash; <?= t('No automated uptime alerts') ?></li>
                     </ul>
                 </div>
-                <a href="/register" class="from-btn-secondary mt-6 w-full">Mulai Gratis</a>
+                <a href="/register" class="from-btn-secondary mt-6 w-full"><?= t('Start free') ?></a>
             </div>
 
             <!-- Starter -->
             <div class="from-card p-6 flex flex-col justify-between border-emerald-500 ring-2 ring-emerald-500/20 relative">
-                <span class="absolute -top-3 right-5 rounded-full bg-emerald-600 px-3 py-0.5 text-[11px] font-semibold text-white">Populer</span>
+                <span class="absolute -top-3 right-5 rounded-full bg-emerald-600 px-3 py-0.5 text-[11px] font-semibold text-white"><?= t('Popular') ?></span>
                 <div>
                     <h3 class="text-lg font-bold">Starter</h3>
                     <p class="mt-1 text-[11px] font-semibold uppercase tracking-wide text-emerald-600 dark:text-emerald-400"><?= Security::e((string) ($plans['starter']['tagline'] ?? 'Grow From data to decisions.')) ?></p>
                     <div class="mt-4 flex items-baseline gap-1">
                         <span class="text-3xl font-extrabold">Rp25.000</span>
-                        <span class="text-xs text-slate-500">/bulan</span>
+                        <span class="text-xs text-slate-500"><?= t('/mo') ?></span>
                     </div>
                     <ul class="mt-6 space-y-2.5 text-sm text-slate-600 dark:text-slate-300">
-                        <li>&#10003; <strong>5</strong> domain aktif</li>
-                        <li>&#10003; <strong>150.000</strong> pageview/bulan</li>
+                        <li>&#10003; <strong>5</strong> <?= t('active domains') ?></li>
+                        <li>&#10003; <strong>150.000</strong> <?= t('pageviews/month') ?></li>
                         <li>&#10003; Retensi data <strong>6 bulan</strong></li>
                         <li>&#10003; + Referrer, OS, Browser, UTM</li>
                         <li>&#10003; Export <strong>CSV</strong> &amp; 1 Share Link (watermark)</li>
@@ -282,7 +284,7 @@ $isLoggedIn = !empty($currentUser);
                         <li>&#10003; Uptime check berkala + alert email</li>
                     </ul>
                 </div>
-                <a href="/register?plan=starter" class="from-btn-primary mt-6 w-full">Pilih Starter</a>
+                <a href="/register?plan=starter" class="from-btn-primary mt-6 w-full"><?= t('Choose Starter') ?></a>
             </div>
 
             <!-- Premium -->
@@ -291,23 +293,23 @@ $isLoggedIn = !empty($currentUser);
                     <div class="flex items-center justify-between">
                         <h3 class="text-lg font-bold">Premium</h3>
                         <p class="mt-1 text-[11px] font-semibold uppercase tracking-wide text-emerald-600 dark:text-emerald-400"><?= Security::e((string) ($plans['premium']['tagline'] ?? 'Scale From monitoring to full visibility.')) ?></p>
-                        <span class="from-badge bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-300">Lengkap</span>
+                        <span class="from-badge bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-300"><?= t('Complete') ?></span>
                     </div>
                     <div class="mt-4 flex items-baseline gap-1">
                         <span class="text-3xl font-extrabold">Rp100.000</span>
-                        <span class="text-xs text-slate-500">/bulan</span>
+                        <span class="text-xs text-slate-500"><?= t('/mo') ?></span>
                     </div>
                     <ul class="mt-6 space-y-2.5 text-sm text-slate-600 dark:text-slate-300">
-                        <li>&#10003; <strong>25</strong> domain aktif</li>
-                        <li>&#10003; <strong>1.000.000</strong> pageview/bulan</li>
+                        <li>&#10003; <strong>25</strong> <?= t('active domains') ?></li>
+                        <li>&#10003; <strong>1.000.000</strong> <?= t('pageviews/month') ?></li>
                         <li>&#10003; Retensi data <strong>2 tahun</strong></li>
                         <li>&#10003; + Kota, Custom Events &amp; <strong>.xlsx</strong></li>
                         <li>&#10003; <strong>Read-Only API Key</strong> &amp; Multi-user/Tim</li>
                         <li>&#10003; Custom CNAME/Proxy &amp; Digest Harian/Mingguan</li>
-                        <li>&#10003; Audit lebih sering + SSL expiry &amp; webhook alert</li>
+                        <li>&#10003; <?= t('More frequent audits + SSL expiry & webhook alerts') ?></li>
                     </ul>
                 </div>
-                <a href="/register?plan=premium" class="from-btn-secondary mt-6 w-full">Pilih Premium</a>
+                <a href="/register?plan=premium" class="from-btn-secondary mt-6 w-full"><?= t('Choose Premium') ?></a>
             </div>
         </div>
     </section>
@@ -315,7 +317,7 @@ $isLoggedIn = !empty($currentUser);
     <footer class="border-t border-slate-200 py-8 text-center text-xs text-slate-500 dark:border-slate-800">
         <p class="font-semibold text-slate-600 dark:text-slate-300"><?= Security::e(Brand::NAME) ?></p>
         <p class="mt-1"><?= Security::e(Brand::tagline()) ?> &middot; <?= Security::e(Brand::PHILOSOPHY) ?></p>
-        <p class="mt-1">&copy; <?= gmdate('Y') ?> From. Dibangun dengan PHP Native, MariaDB/MySQL &amp; Tailwind CSS.</p>
+        <p class="mt-1">&copy; <?= gmdate('Y') ?> From. <?= t('Built with native PHP, MariaDB/MySQL & Tailwind CSS.') ?></p>
     </footer>
     <script>
         (function () {

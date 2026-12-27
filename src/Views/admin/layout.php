@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use From\Core\Brand;
+use From\Core\I18n;
 use From\Core\Security;
 use From\Services\SettingsService;
 
@@ -14,17 +15,17 @@ use From\Services\SettingsService;
 
 $appName = SettingsService::appName();
 $adminNav = [
-    'overview' => ['label' => 'Ringkasan', 'href' => '/admin'],
-    'users' => ['label' => 'Pengguna', 'href' => '/admin/users'],
-    'sites' => ['label' => 'Domain', 'href' => '/admin/sites'],
-    'payments' => ['label' => 'Pembayaran', 'href' => '/admin/payments'],
-    'audit' => ['label' => 'Audit Log', 'href' => '/admin/audit'],
-    'settings' => ['label' => 'Konfigurasi', 'href' => '/admin/settings'],
-    'ops' => ['label' => 'Operasional', 'href' => '/admin/ops'],
+    'overview' => ['label' => t('Overview'), 'href' => '/admin'],
+    'users' => ['label' => t('Users'), 'href' => '/admin/users'],
+    'sites' => ['label' => t('Domains'), 'href' => '/admin/sites'],
+    'payments' => ['label' => t('Payments'), 'href' => '/admin/payments'],
+    'audit' => ['label' => t('Audit log'), 'href' => '/admin/audit'],
+    'settings' => ['label' => t('Configuration'), 'href' => '/admin/settings'],
+    'ops' => ['label' => t('Operations'), 'href' => '/admin/ops'],
 ];
 ?>
 <!DOCTYPE html>
-<html lang="id" class="h-full">
+<html lang="<?= I18n::htmlLang() ?>" class="h-full">
 <head>
     <meta charset="UTF-8">
     <link rel="icon" href="/favicon.ico" sizes="32x32">
@@ -55,16 +56,17 @@ $adminNav = [
             </span>
             <span class="leading-tight">
                 <span class="block text-sm font-bold tracking-tight text-slate-900 dark:text-white"><?= Security::e($appName) ?> Admin</span>
-                <span class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Superadmin · Web Analytics &amp; Monitoring</span>
+                <span class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Superadmin · Web Analytics & Monitoring</span>
             </span>
         </a>
         <div class="flex items-center gap-2 text-xs">
+            <?php $variant = 'bare'; require __DIR__ . '/../partials/lang-switcher.php'; ?>
             <span class="hidden text-slate-500 dark:text-slate-400 sm:inline"><?= Security::e((string) $user['email']) ?></span>
             <span class="from-badge bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">Superadmin</span>
-            <a href="/app" class="from-btn-secondary">Dashboard Tenant</a>
+            <a href="/app" class="from-btn-secondary"><?= t('Tenant dashboard') ?></a>
             <form method="post" action="/logout" class="inline">
                 <input type="hidden" name="_csrf" value="<?= Security::e($csrfToken) ?>">
-                <button type="submit" class="from-btn-secondary">Keluar</button>
+                <button type="submit" class="from-btn-secondary"><?= t('Sign out') ?></button>
             </form>
         </div>
     </div>
@@ -85,7 +87,7 @@ $adminNav = [
 </main>
 
 <footer class="mx-auto max-w-7xl px-4 pb-8 text-[11px] text-slate-400 dark:text-slate-600 sm:px-6">
-    <?= Security::e(Brand::NAME) ?> · Admin console · waktu server UTC · seluruh aksi tercatat di audit log
+    <?= Security::e(Brand::NAME) ?> · <?= t('Admin console · server time in UTC · every action is written to the audit log') ?>
 </footer>
 </body>
 </html>

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace From\Services;
 
 use From\Core\Database;
+use From\Core\I18n;
 use From\Core\SsrfGuard;
 
 /**
@@ -207,66 +208,66 @@ final class SeoAuditService
             $issues[] = [
                 'severity' => 'critical',
                 'code' => 'HTTP_STATUS',
-                'message' => "Halaman utama mengembalikan HTTP {$statusCode} (ideal: 200).",
-                'recommendation' => 'Pastikan URL utama mengembalikan status HTTP 200 OK.',
+                'message' => I18n::t('Main page returned HTTP :code (ideal: 200).', ['code' => $statusCode]),
+                'recommendation' => I18n::t('Make sure the main URL returns HTTP 200 OK.'),
             ];
         }
 
         if ($titleLen === 0) {
             $score -= 20;
-            $issues[] = ['severity' => 'high', 'code' => 'TITLE_MISSING', 'message' => 'Tag <title> tidak ditemukan.', 'recommendation' => 'Tambahkan <title> unik sepanjang 30–60 karakter.'];
+            $issues[] = ['severity' => 'high', 'code' => 'TITLE_MISSING', 'message' => I18n::t('No <title> tag found.'), 'recommendation' => I18n::t('Add a unique <title> of 30–60 characters.')];
         } elseif ($titleLen < 25 || $titleLen > 70) {
             $score -= 8;
-            $issues[] = ['severity' => 'medium', 'code' => 'TITLE_LENGTH', 'message' => "Panjang <title> ({$titleLen} karakter) kurang ideal (disarankan 30–65 karakter).", 'recommendation' => 'Optimalkan judul agar ringkas dan memuat kata kunci utama.'];
+            $issues[] = ['severity' => 'medium', 'code' => 'TITLE_LENGTH', 'message' => I18n::t('<title> length (:n characters) is not ideal (30–65 recommended).', ['n' => $titleLen]), 'recommendation' => I18n::t('Keep the title short and include the main keywords.')];
         }
 
         if ($metaDescLen === 0) {
             $score -= 15;
-            $issues[] = ['severity' => 'high', 'code' => 'META_DESC_MISSING', 'message' => 'Meta description tidak ditemukan.', 'recommendation' => 'Tambahkan <meta name="description" content="..."> sepanjang 120–160 karakter.'];
+            $issues[] = ['severity' => 'high', 'code' => 'META_DESC_MISSING', 'message' => I18n::t('Meta description not found.'), 'recommendation' => I18n::t('Add <meta name="description" content="..."> of 120–160 characters.')];
         } elseif ($metaDescLen < 70 || $metaDescLen > 180) {
             $score -= 5;
-            $issues[] = ['severity' => 'low', 'code' => 'META_DESC_LENGTH', 'message' => "Panjang meta description ({$metaDescLen} karakter) belum ideal (disarankan 120–160 karakter).", 'recommendation' => 'Sesuaikan deskripsi agar informatif di hasil pencarian.'];
+            $issues[] = ['severity' => 'low', 'code' => 'META_DESC_LENGTH', 'message' => I18n::t('Meta description length (:n characters) is not ideal (120–160 recommended).', ['n' => $metaDescLen]), 'recommendation' => I18n::t('Make the description informative in search results.')];
         }
 
         if (!$hasCanonical) {
             $score -= 10;
-            $issues[] = ['severity' => 'medium', 'code' => 'CANONICAL_MISSING', 'message' => 'Link rel="canonical" tidak ditemukan.', 'recommendation' => 'Tambahkan <link rel="canonical" href="..."> untuk mencegah duplikasi URL.'];
+            $issues[] = ['severity' => 'medium', 'code' => 'CANONICAL_MISSING', 'message' => I18n::t('No rel="canonical" link found.'), 'recommendation' => I18n::t('Add <link rel="canonical" href="..."> to prevent duplicate URLs.')];
         }
 
         if ($noindex) {
             $score -= 25;
-            $issues[] = ['severity' => 'critical', 'code' => 'NOINDEX_DETECTED', 'message' => 'Terdeteksi direktif "noindex" yang menghalangi indeks mesin pencari.', 'recommendation' => 'Hapus noindex pada halaman produksi bila halaman ingin tampil di Google.'];
+            $issues[] = ['severity' => 'critical', 'code' => 'NOINDEX_DETECTED', 'message' => I18n::t('A "noindex" directive blocks search engine indexing.'), 'recommendation' => I18n::t('Remove noindex on production pages that should appear in Google.')];
         }
 
         if ($h1Count === 0) {
             $score -= 10;
-            $issues[] = ['severity' => 'medium', 'code' => 'H1_MISSING', 'message' => 'Tag <h1> utama tidak ditemukan.', 'recommendation' => 'Gunakan tepat 1 tag <h1> yang mendeskripsikan topik utama halaman.'];
+            $issues[] = ['severity' => 'medium', 'code' => 'H1_MISSING', 'message' => I18n::t('Main <h1> tag not found.'), 'recommendation' => I18n::t('Use exactly 1 <h1> tag describing the page topic.')];
         } elseif ($h1Count > 1) {
             $score -= 6;
-            $issues[] = ['severity' => 'low', 'code' => 'H1_MULTIPLE', 'message' => "Ditemukan {$h1Count} tag <h1> dalam satu halaman.", 'recommendation' => 'Gunakan satu <h1> utama dan hierarki <h2>/<h3> untuk subjudul.'];
+            $issues[] = ['severity' => 'low', 'code' => 'H1_MULTIPLE', 'message' => I18n::t('Found :n <h1> tags on a single page.', ['n' => $h1Count]), 'recommendation' => I18n::t('Use a single main <h1> and an <h2>/<h3> hierarchy for subheadings.')];
         }
 
         if ($og['title'] === '' || $og['description'] === '') {
             $score -= 5;
-            $issues[] = ['severity' => 'low', 'code' => 'OG_INCOMPLETE', 'message' => 'Tag Open Graph (og:title / og:description) belum lengkap.', 'recommendation' => 'Tambahkan tag og:title, og:description, dan og:image untuk tampilan media sosial.'];
+            $issues[] = ['severity' => 'low', 'code' => 'OG_INCOMPLETE', 'message' => I18n::t('Open Graph tags (og:title / og:description) are incomplete.'), 'recommendation' => I18n::t('Add og:title, og:description, and og:image for social sharing.')];
         }
 
         if (!$robotsTxtOk) {
             $score -= 8;
-            $issues[] = ['severity' => 'medium', 'code' => 'ROBOTS_TXT_MISSING', 'message' => 'Berkas /robots.txt tidak dapat diakses.', 'recommendation' => 'Sediakan /robots.txt dengan aturan crawl dan direktif Sitemap:'];
+            $issues[] = ['severity' => 'medium', 'code' => 'ROBOTS_TXT_MISSING', 'message' => I18n::t('/robots.txt could not be accessed.'), 'recommendation' => I18n::t('Provide /robots.txt with crawl rules and a Sitemap: directive.')];
         } elseif (!str_contains(strtolower($robotsTxtBody), 'sitemap:')) {
             $score -= 2;
-            $issues[] = ['severity' => 'low', 'code' => 'ROBOTS_NO_SITEMAP', 'message' => '/robots.txt ditemukan namun belum mencantumkan baris Sitemap:.', 'recommendation' => 'Tambahkan baris Sitemap: https://domain-anda/sitemap.xml di /robots.txt.'];
+            $issues[] = ['severity' => 'low', 'code' => 'ROBOTS_NO_SITEMAP', 'message' => I18n::t('/robots.txt found but it has no Sitemap: line.'), 'recommendation' => I18n::t('Add a Sitemap: https://yourdomain.com/sitemap.xml line in /robots.txt.')];
         }
 
         if (!$sitemapOk) {
             $score -= 10;
-            $issues[] = ['severity' => 'medium', 'code' => 'SITEMAP_MISSING', 'message' => 'Berkas /sitemap.xml tidak ditemukan atau bukan XML valid.', 'recommendation' => 'Buat dan publikasikan /sitemap.xml untuk membantu perayapan mesin pencari.'];
+            $issues[] = ['severity' => 'medium', 'code' => 'SITEMAP_MISSING', 'message' => I18n::t('/sitemap.xml is missing or not valid XML.'), 'recommendation' => I18n::t('Create and publish /sitemap.xml to help search engines crawl the site.')];
         }
 
         if ($latencyMs > 2000) {
             $score -= 5;
-            $issues[] = ['severity' => 'medium', 'code' => 'SLOW_RESPONSE', 'message' => "Waktu respons halaman utama lambat ({$latencyMs} ms).", 'recommendation' => 'Aktifkan caching halaman dan optimalkan TTFB di bawah 800 ms.'];
+            $issues[] = ['severity' => 'medium', 'code' => 'SLOW_RESPONSE', 'message' => I18n::t('Main page response is slow (:ms ms).', ['ms' => $latencyMs]), 'recommendation' => I18n::t('Enable page caching and keep TTFB under 800 ms.')];
         }
 
         if ($top404Paths !== []) {
@@ -276,8 +277,8 @@ final class SeoAuditService
             $issues[] = [
                 'severity' => 'medium',
                 'code' => 'TRAFFIC_404_HIGH',
-                'message' => "Trafik 404 terdeteksi pada {$topPath} ({$topHits} hit dalam 30 hari).",
-                'recommendation' => 'Tambahkan redirect 301 dari URL rusak ke halaman terkait atau perbaiki tautan internal.',
+                'message' => I18n::t('404 traffic detected on :path (:hits hits in 30 days).', ['path' => $topPath, 'hits' => $topHits]),
+                'recommendation' => I18n::t('Add a 301 redirect from broken URLs to related pages or fix internal links.'),
             ];
         }
 

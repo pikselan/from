@@ -287,3 +287,48 @@ Status Legenda: `[ ]` Belum mulai | `[-]` Sedang dikerjakan | `[x]` Selesai
 - Lint seluruh berkas PHP yang disentuh → lolos; Tailwind dibangun ulang.
 - HTTP nyata: `/`, `/login`, `/app`, `/app/uptime`, `/app/reports`, `/app/billing`, `/app/settings`, `/app/growth` memakai judul brand resmi tanpa warning; microcopy empty/healthy/export tampil sesuai kondisinya.
 - E2E: Fase 7 **47/47**, admin **31/31**, smoke 20 rute **PASS**.
+
+---
+
+## Fase 11 — Perbaikan Batch + Multi-bahasa EN/ID `[x]`
+
+### Lima perbaikan yang diminta
+1. **Unduh JPG `/app/reports` error** (`xmlParseEntityRef: no name`, line 2 col 30537) — footer lembar
+   ekspor memakai `self::text(self::e(Brand::NAME), …)` sehingga `&` pada nama brand di-escape sebagai
+   entitas XML. Ekspor SVG kini **XML valid** (diverifikasi `ElementTree`), kanvas tetap 1240×1754 A4.
+2. **Tombol unduh SVG dihapus** dari toolbar `/app/reports`; tombol **JPG** dipertahankan.
+3. **Cetak = format JPG** — `#printBtn` memakai `sheetHtml(svg)` + `fetchSheet()` (SVG yang sama dengan
+   sumber rasterisasi JPG) lalu dicetak A4 portrait; fallback `window.open(exportUrl)`.
+4. **Share link Hari ini / 7 Hari / 30 Hari** — `share.php` mengambil token dari `$share['token'] ?? $share['share']['token']`,
+   sehingga `/share/<token>?range=today|7d|30d` tidak lagi error.
+5. **Sidebar kiri** — `layout.php`: aside `sticky` + nav `min-h-0 flex-1 overflow-y-auto` + blok bawah
+   (paket, user, keluar) `shrink-0`, jadi tetap menempel di dasar viewport saat konten panjang.
+6. **Halaman `/demo`** — dijelaskan sebagai *live tracking tester* produksi (bukan konten khusus demo),
+   penanda "Fase 2" dihapus, deskripsi kegunaan + langkah uji ditambahkan, dan tampilan memakai
+   komponen terang/gelap yang sama dengan dashboard.
+
+### Multi-bahasa (EN default + ID)
+- Modul baru `src/Core/I18n.php` (+ `I18n::init()` di `src/bootstrap.php`), helper global `t()`,
+  katalog `lang/en.php` (kosong) & `lang/id.php` (**~950 pasangan**), komponen
+  `src/Views/partials/lang-switcher.php` (varian `pill` / `bare`).
+- Prioritas locale: `?lang=` → sesi → cookie `from_lang` (1 tahun) → `Accept-Language` → `en`.
+- Seluruh view publik, auth, dashboard, dan admin memakai `t()`; `<html lang>` mengikuti locale aktif.
+- Service yang teksnya tampil ke pengguna ikut dilokalisasi: `ReportService` (label bulan/hari),
+  `ReportExportService` (lembar ekspor + footer privasi), `SettingsService` (label/help/grup konfigurasi),
+  `SiteService`, `BillingService`, `SubscriptionService`, `AdminService`, `SeoAuditService`,
+  `SecurityAuditService`, `CollectorService`, `GrowthService`, `AlertRuleService`, `UptimeService`,
+  `ExportService`, `InvoiceService`, `MailService`, `PaymentGatewayService`, `SsrfGuard`, `Security`,
+  `Chart` (empty state).
+- `I18n::switchUrl()` menyusun ulang path publik dari `route`/`section` internal sehingga tautan
+  bahasa tetap bersih (`/app/reports?year=2026&month=12&lang=id`).
+- Test suite mendapat 10 assertion i18n baru (default `en`, fallback teks Inggris, placeholder,
+  katalog `id`, `htmlLang`, label bulan/hari, kembali ke `en`).
+
+### Verifikasi
+- `tests/run_tests.php`: **377 assertion, 377 lulus** (termasuk 10 assertion i18n).
+- E2E Fase 7 **47/47**, admin **31/31**, smoke 20 rute **PASS**; `check_schema.php` BERSIH (28 tabel).
+- Lint **102/102** berkas PHP; Tailwind dibangun ulang.
+- HTTP nyata: `/`, `/login`, `/register`, `/demo`, `/share/<token>`, seluruh `/app/*`, seluruh `/admin/*`
+  (termasuk user detail) di `?lang=en` dan `?lang=id` → 200, `html lang` sesuai, tanpa warning;
+  ekspor `/app/reports/export?year=2026&month=12&format=svg` valid & berlabel `December 2026`/`Desember 2026`.
+

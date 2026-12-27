@@ -20,37 +20,37 @@ $top404 = $latestMeta['top_404_paths'] ?? [];
 $score = $latest !== null ? (int) $latest['score'] : null;
 $scoreColor = $score === null ? 'text-slate-400' : ($score >= 80 ? 'text-emerald-600 dark:text-emerald-400' : ($score >= 60 ? 'text-amber-500' : 'text-rose-600 dark:text-rose-400'));
 $manualLimit = (int) ($plan['security_manual_per_day'] ?? 1);
-$scheduleLabel = $plan['seo_auto_schedule'] === 'frequent' ? 'Otomatis Harian/Mingguan' : ($plan['seo_auto_schedule'] === 'weekly' ? 'Otomatis Mingguan' : 'Manual 1x/hari (Free)');
+$scheduleLabel = $plan['seo_auto_schedule'] === 'frequent' ? t('Automatic daily/weekly') : ($plan['seo_auto_schedule'] === 'weekly' ? t('Automatic weekly') : t('Manual once a day (Free)'));
 ?>
 
 <?php if ($activeSite === null): ?>
-    <div class="from-card p-8 text-center text-sm text-slate-500">Tambahkan domain terlebih dahulu di menu Domains &amp; Snippet.</div>
+    <div class="from-card p-8 text-center text-sm text-slate-500"><?= t('Add a domain first from the Domains & Snippet page.') ?></div>
 <?php else: ?>
 
 <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
     <div>
         <h2 class="text-lg font-bold text-slate-900 dark:text-white">SEO Diagnostic Lite — <?= Security::e((string) $activeSite['domain']) ?></h2>
         <p class="text-xs text-slate-500 dark:text-slate-400">
-            Paket <?= Security::e((string) $plan['name']) ?> &middot; Jadwal: <strong><?= Security::e($scheduleLabel) ?></strong> &middot; Batas manual: <?= $manualLimit ?>x/hari &middot; Dilindungi SSRF Guard.
+            <?= t('Plan') ?> <?= Security::e((string) $plan['name']) ?> &middot; <?= t('Schedule:') ?> <strong><?= Security::e($scheduleLabel) ?></strong> &middot; <?= t('Manual limit:') ?> <?= $manualLimit ?>x/<?= t('day') ?> &middot; <?= t('SSRF-guarded.') ?>
         </p>
     </div>
     <button type="button" id="runSeoAuditBtn" class="from-btn-primary text-xs shrink-0"
             data-site-id="<?= (int) $activeSite['id'] ?>" data-csrf="<?= Security::e($csrfToken) ?>">
-        Jalankan Audit SEO Sekarang
+        <?= t('Run SEO audit now') ?>
     </button>
 </div>
 
 <?php if ($latest === null): ?>
     <div class="from-card p-8 text-center space-y-3">
-        <p class="text-sm text-slate-500 dark:text-slate-400">Belum ada hasil audit SEO untuk domain ini.</p>
-        <p class="text-xs text-slate-400">Klik "Jalankan Audit SEO Sekarang" untuk memeriksa title, meta description, canonical, robots.txt, sitemap.xml, Open Graph, H1, dan trafik 404.</p>
+        <p class="text-sm text-slate-500 dark:text-slate-400"><?= t('No SEO audit results for this domain yet.') ?></p>
+        <p class="text-xs text-slate-400"><?= t('Click "Run SEO audit now" to check the title, meta description, canonical, robots.txt, sitemap.xml, Open Graph, H1, and 404 traffic.') ?></p>
     </div>
 <?php else: ?>
 
 <div class="grid gap-5 lg:grid-cols-3 mb-6">
     <!-- Score Overview -->
     <div class="from-card p-6 flex flex-col items-center justify-center text-center">
-        <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Skor SEO Lite</div>
+        <div class="text-xs font-semibold uppercase tracking-wider text-slate-400"><?= t('SEO Lite score') ?></div>
         <div class="mt-2 text-5xl font-extrabold tabular-nums <?= $scoreColor ?>"><?= (int) $latest['score'] ?><span class="text-xl font-medium text-slate-400">/100</span></div>
         <div class="mt-2 text-xs text-slate-500 dark:text-slate-400">
             HTTP <?= (int) $latest['status_code'] ?> &middot; Dicek <?= Security::e((string) $latest['checked_at']) ?> UTC
@@ -60,15 +60,15 @@ $scheduleLabel = $plan['seo_auto_schedule'] === 'frequent' ? 'Otomatis Harian/Mi
 
     <!-- Checklist Grid -->
     <div class="from-card p-6 lg:col-span-2">
-        <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-4">Ringkasan Elemen On-Page &amp; Crawlability</h3>
+        <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-4"><?= t('On-page elements & crawlability summary') ?></h3>
         <div class="grid gap-3 sm:grid-cols-2 text-xs">
             <div class="rounded-lg border border-slate-100 p-3 dark:border-slate-800">
-                <div class="text-slate-400">&lt;title&gt; (<?= (int) $latest['title_len'] ?> karakter)</div>
-                <div class="mt-1 font-medium text-slate-800 dark:text-slate-200"><?= !empty($latestMeta['title']) ? Security::e((string) $latestMeta['title']) : '<span class="text-rose-500">Tidak ditemukan</span>' ?></div>
+                <div class="text-slate-400">&lt;title&gt; (<?= (int) $latest['title_len'] ?> <?= t('characters') ?>)</div>
+                <div class="mt-1 font-medium text-slate-800 dark:text-slate-200"><?= !empty($latestMeta['title']) ? Security::e((string) $latestMeta['title']) : '<span class="text-rose-500">' . t('Not found') . '</span>' ?></div>
             </div>
             <div class="rounded-lg border border-slate-100 p-3 dark:border-slate-800">
-                <div class="text-slate-400">Meta Description (<?= (int) $latest['meta_desc_len'] ?> karakter)</div>
-                <div class="mt-1 font-medium text-slate-800 dark:text-slate-200"><?= !empty($latestMeta['meta_description']) ? Security::e((string) $latestMeta['meta_description']) : '<span class="text-rose-500">Tidak ditemukan</span>' ?></div>
+                <div class="text-slate-400">Meta Description (<?= (int) $latest['meta_desc_len'] ?> <?= t('characters') ?>)</div>
+                <div class="mt-1 font-medium text-slate-800 dark:text-slate-200"><?= !empty($latestMeta['meta_description']) ? Security::e((string) $latestMeta['meta_description']) : '<span class="text-rose-500">' . t('Not found') . '</span>' ?></div>
             </div>
             <div class="rounded-lg border border-slate-100 p-3 dark:border-slate-800 flex items-center justify-between">
                 <span>Canonical URL</span>
@@ -95,7 +95,7 @@ $scheduleLabel = $plan['seo_auto_schedule'] === 'frequent' ? 'Otomatis Harian/Mi
                 </span>
             </div>
             <div class="rounded-lg border border-slate-100 p-3 dark:border-slate-800 flex items-center justify-between">
-                <span>Direktif Robots / Noindex</span>
+                <span><?= t('Robots / noindex directives') ?></span>
                 <span class="from-badge <?= empty($latestMeta['noindex']) ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300' : 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300' ?>">
                     <?= empty($latestMeta['noindex']) ? 'Indexable' : 'NOINDEX!' ?>
                 </span>
@@ -113,9 +113,9 @@ $scheduleLabel = $plan['seo_auto_schedule'] === 'frequent' ? 'Otomatis Harian/Mi
 <!-- Issues & 404 Cross-Reference -->
 <div class="grid gap-5 lg:grid-cols-3 mb-6">
     <div class="from-card p-5 lg:col-span-2">
-        <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-4">Rekomendasi Perbaikan SEO</h3>
+        <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-4"><?= t('SEO fix recommendations') ?></h3>
         <?php if ($latestIssues === []): ?>
-            <div class="py-6 text-center text-xs text-emerald-600 dark:text-emerald-400">Tidak ada masalah SEO kritis terdeteksi. Pertahankan!</div>
+            <div class="py-6 text-center text-xs text-emerald-600 dark:text-emerald-400"><?= t('No critical SEO issues detected. Keep it up!') ?></div>
         <?php else: ?>
             <div class="space-y-3">
                 <?php foreach ($latestIssues as $iss): ?>
@@ -132,9 +132,9 @@ $scheduleLabel = $plan['seo_auto_schedule'] === 'frequent' ? 'Otomatis Harian/Mi
     </div>
 
     <div class="from-card p-5">
-        <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-3">Trafik 404 (30 Hari)</h3>
+        <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-3"><?= t('404 traffic (30 days)') ?></h3>
         <?php if ($top404 === []): ?>
-            <p class="text-xs text-slate-400">Tidak ada lonjakan trafik 404 pada domain ini.</p>
+            <p class="text-xs text-slate-400"><?= t('No 404 traffic spike on this domain.') ?></p>
         <?php else: ?>
             <div class="space-y-2 text-xs">
                 <?php foreach ($top404 as $r404): ?>
@@ -152,17 +152,17 @@ $scheduleLabel = $plan['seo_auto_schedule'] === 'frequent' ? 'Otomatis Harian/Mi
 
 <!-- History Table -->
 <div class="from-card p-5">
-    <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-3">Riwayat Audit SEO</h3>
+    <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-3"><?= t('SEO audit history') ?></h3>
     <?php if ($history === []): ?>
-        <p class="text-xs text-slate-400">Belum ada riwayat tersimpan.</p>
+        <p class="text-xs text-slate-400"><?= t('No history stored yet.') ?></p>
     <?php else: ?>
         <div class="overflow-x-auto">
             <table class="w-full text-left text-xs">
                 <thead>
                     <tr class="border-b border-slate-200 text-slate-500 dark:border-slate-800">
-                        <th class="py-2 pr-3">Waktu (UTC)</th>
+                        <th class="py-2 pr-3"><?= t('Time (UTC)') ?></th>
                         <th class="py-2 pr-3">HTTP</th>
-                        <th class="py-2 pr-3">Skor</th>
+                        <th class="py-2 pr-3"><?= t('Score') ?></th>
                         <th class="py-2 pr-3">Title / Desc</th>
                         <th class="py-2 pr-3">Canonical</th>
                         <th class="py-2 pr-3">Robots / Sitemap</th>
@@ -206,11 +206,11 @@ $scheduleLabel = $plan['seo_auto_schedule'] === 'frequent' ? 'Otomatis Harian/Mi
               } else {
                   if (window.FromApp) window.FromApp.toast((res.body.error && res.body.error.message) || 'Audit gagal.', 'error');
                   btn.disabled = false;
-                  btn.textContent = 'Jalankan Audit SEO Sekarang';
+                  btn.textContent = <?= json_encode(t('Run SEO audit now')) ?>;
               }
           }).catch(function () {
               btn.disabled = false;
-              btn.textContent = 'Jalankan Audit SEO Sekarang';
+              btn.textContent = <?= json_encode(t('Run SEO audit now')) ?>;
           });
     });
 })();

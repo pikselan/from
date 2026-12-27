@@ -27,17 +27,17 @@ final class SsrfGuard
 
         $parts = parse_url($url);
         if (!is_array($parts) || empty($parts['scheme']) || empty($parts['host'])) {
-            return ['valid' => false, 'error' => 'Format URL tidak valid.', 'host' => null, 'ips' => [], 'scheme' => null, 'port' => null];
+            return ['valid' => false, 'error' => I18n::t('Invalid URL format.'), 'host' => null, 'ips' => [], 'scheme' => null, 'port' => null];
         }
 
         $scheme = strtolower((string) $parts['scheme']);
         if (!in_array($scheme, ['http', 'https'], true)) {
-            return ['valid' => false, 'error' => 'Skema URL harus http atau https.', 'host' => null, 'ips' => [], 'scheme' => $scheme, 'port' => null];
+            return ['valid' => false, 'error' => I18n::t('The URL scheme must be http or https.'), 'host' => null, 'ips' => [], 'scheme' => $scheme, 'port' => null];
         }
 
         // Reject embedded credentials (user:pass@host)
         if (isset($parts['user']) || isset($parts['pass'])) {
-            return ['valid' => false, 'error' => 'URL dengan kredensial tidak diizinkan.', 'host' => null, 'ips' => [], 'scheme' => $scheme, 'port' => null];
+            return ['valid' => false, 'error' => I18n::t('URLs with credentials are not allowed.'), 'host' => null, 'ips' => [], 'scheme' => $scheme, 'port' => null];
         }
 
         $host = strtolower(rtrim((string) $parts['host'], '.'));
@@ -46,21 +46,21 @@ final class SsrfGuard
         $port = isset($parts['port']) ? (int) $parts['port'] : ($scheme === 'https' ? 443 : 80);
 
         if ($port < 1 || $port > 65535) {
-            return ['valid' => false, 'error' => 'Port URL tidak valid.', 'host' => $host, 'ips' => [], 'scheme' => $scheme, 'port' => $port];
+            return ['valid' => false, 'error' => I18n::t('Invalid URL port.'), 'host' => $host, 'ips' => [], 'scheme' => $scheme, 'port' => $port];
         }
 
         $allowPrivate = $allowPrivateForTests || (bool) Config::get('security.allow_private_probes_for_tests', false);
 
         if (!$allowPrivate) {
             if (self::isBlockedHostname($hostTrimmed)) {
-                return ['valid' => false, 'error' => 'Hostname target diblokir oleh proteksi SSRF.', 'host' => $host, 'ips' => [], 'scheme' => $scheme, 'port' => $port];
+                return ['valid' => false, 'error' => I18n::t('The target hostname is blocked by SSRF protection.'), 'host' => $host, 'ips' => [], 'scheme' => $scheme, 'port' => $port];
             }
         }
 
         // If host is a literal IP address
         if (filter_var($hostTrimmed, FILTER_VALIDATE_IP) !== false) {
             if (!$allowPrivate && self::isBlockedIp($hostTrimmed)) {
-                return ['valid' => false, 'error' => 'Akses ke IP privat/loopback/link-local/metadata diblokir.', 'host' => $host, 'ips' => [$hostTrimmed], 'scheme' => $scheme, 'port' => $port];
+                return ['valid' => false, 'error' => I18n::t('Access to private/loopback/link-local/metadata IPs is blocked.'), 'host' => $host, 'ips' => [$hostTrimmed], 'scheme' => $scheme, 'port' => $port];
             }
             return ['valid' => true, 'error' => null, 'host' => $hostTrimmed, 'ips' => [$hostTrimmed], 'scheme' => $scheme, 'port' => $port];
         }
@@ -68,7 +68,7 @@ final class SsrfGuard
         // Resolve DNS (both A and AAAA)
         $ips = self::resolveHostIps($hostTrimmed);
         if ($ips === []) {
-            return ['valid' => false, 'error' => 'Gagal me-resolve DNS hostname target.', 'host' => $host, 'ips' => [], 'scheme' => $scheme, 'port' => $port];
+            return ['valid' => false, 'error' => I18n::t('Failed to resolve the target hostname via DNS.'), 'host' => $host, 'ips' => [], 'scheme' => $scheme, 'port' => $port];
         }
 
         if (!$allowPrivate) {
@@ -342,7 +342,7 @@ final class SsrfGuard
                     }
                     $nextUrl = self::resolveRedirectUrl($currentUrl, $result['headers']['location']);
                     if ($nextUrl === null) {
-                        $result['error'] = 'Header Location redirect tidak valid.';
+                        $result['error'] = I18n::t('Invalid redirect Location header.');
                         return $result;
                     }
                     $currentUrl = $nextUrl;
@@ -365,7 +365,7 @@ final class SsrfGuard
             'final_url' => $url,
             'redirect_chain' => [],
             'latency_ms' => 0,
-            'error' => 'Probe gagal setelah retry.',
+            'error' => I18n::t('Probe failed after retries.'),
             'truncated' => false,
         ];
     }
@@ -520,7 +520,7 @@ final class SsrfGuard
                 'final_url' => $url,
                 'redirect_chain' => [],
                 'latency_ms' => $latencyMs,
-                'error' => 'Koneksi HTTP gagal.',
+                'error' => I18n::t('HTTP connection failed.'),
                 'truncated' => false,
             ];
         }

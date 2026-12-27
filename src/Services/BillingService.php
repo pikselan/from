@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace From\Services;
 
 use From\Core\Config;
+use From\Core\I18n;
 use From\Core\Crypto;
 use From\Core\Database;
 use From\Core\Security;
@@ -24,7 +25,7 @@ final class BillingService
     {
         $plan = Config::plan($planCode);
         if (empty($plan['webhook_alerts'])) {
-            throw new \DomainException('Integrasi Webhook Alert hanya tersedia pada paket Premium.');
+            throw new \DomainException(I18n::t('Alert webhook integration is available on the Premium plan only.'));
         }
 
         $urlClean = trim((string) $webhookUrl);
@@ -43,7 +44,7 @@ final class BillingService
         // Validate URL via SsrfGuard to block SSRF targets (localhost, private IPs, metadata endpoints)
         $check = SsrfGuard::validateUrl($urlClean, false);
         if (!$check['valid']) {
-            throw new \InvalidArgumentException('URL webhook tidak aman: ' . (string) $check['error']);
+            throw new \InvalidArgumentException(I18n::t('Unsafe webhook URL: ') . (string) $check['error']);
         }
 
         $urlEnc = Crypto::encrypt($urlClean);
@@ -77,7 +78,7 @@ final class BillingService
     {
         $plan = Config::plan($planCode);
         if (empty($plan['api_key'])) {
-            throw new \DomainException('Read-Only API Key hanya tersedia pada paket Premium.');
+            throw new \DomainException(I18n::t('Read-only API keys are available on the Premium plan only.'));
         }
 
         $cleanName = mb_substr(trim($name) !== '' ? trim($name) : 'Read-Only API Key', 0, 80);
@@ -127,7 +128,7 @@ final class BillingService
             [$now, $keyId, $userId]
         );
         if ($affected === 0) {
-            throw new \InvalidArgumentException('API Key tidak ditemukan atau sudah dicabut.');
+            throw new \InvalidArgumentException(I18n::t('API key not found or already revoked.'));
         }
         AuditLogger::log($userId, 'api_key.revoked', ['key_id' => $keyId]);
     }
@@ -140,15 +141,15 @@ final class BillingService
     {
         $plan = Config::plan($planCode);
         if (empty($plan['team_members'])) {
-            throw new \DomainException('Fitur Multi-User / Tim hanya tersedia pada paket Premium.');
+            throw new \DomainException(I18n::t('Team members are available on the Premium plan only.'));
         }
         $emailClean = strtolower(trim($email));
         if (!filter_var($emailClean, FILTER_VALIDATE_EMAIL)) {
-            throw new \InvalidArgumentException('Alamat email anggota tim tidak valid.');
+            throw new \InvalidArgumentException(I18n::t('Invalid team member email address.'));
         }
         $cleanRole = strtolower(trim($role));
         if (!in_array($cleanRole, ['admin', 'viewer'], true)) {
-            throw new \InvalidArgumentException('Role anggota tim harus admin atau viewer.');
+            throw new \InvalidArgumentException(I18n::t('The team member role must be admin or viewer.'));
         }
         $seatCap = (int) ($plan['max_team_members'] ?? 0);
         $seatsUsed = (int) Database::fetchValue(
@@ -165,7 +166,7 @@ final class BillingService
         $existingUser = Database::fetchOne('SELECT id FROM users WHERE email = ?', [$emailClean]);
         $owner = Database::fetchOne('SELECT email FROM users WHERE id = ?', [$ownerId]);
         if ($owner !== null && strtolower((string) $owner['email']) === $emailClean) {
-            throw new \InvalidArgumentException('Email pemilik akun sudah menjadi admin utama.');
+            throw new \InvalidArgumentException(I18n::t('The account owner is already the main admin.'));
         }
 
         $existing = Database::fetchOne(
@@ -173,7 +174,7 @@ final class BillingService
             [$ownerId, $emailClean]
         );
         if ($existing !== null) {
-            throw new \InvalidArgumentException('Email tersebut sudah diundang ke tim Anda.');
+            throw new \InvalidArgumentException(I18n::t('That email has already been invited to your team.'));
         }
 
         $status = $existingUser !== null ? 'active' : 'pending';
@@ -223,7 +224,7 @@ final class BillingService
             [$memberId, $ownerId]
         );
         if ($affected === 0) {
-            throw new \InvalidArgumentException('Anggota tim tidak ditemukan.');
+            throw new \InvalidArgumentException(I18n::t('Team member not found.'));
         }
         AuditLogger::log($ownerId, 'team.member_revoked', ['member_id' => $memberId]);
     }
@@ -249,7 +250,7 @@ final class BillingService
         $event = strtolower(trim((string) ($body['event'] ?? 'payment.paid')));
         $referenceId = trim((string) ($body['reference_id'] ?? $body['invoice_id'] ?? ''));
         if ($referenceId === '' || strlen($referenceId) > 100) {
-            throw new \InvalidArgumentException('Field reference_id wajib diisi (maks 100 karakter).');
+            throw new \InvalidArgumentException(I18n::t('The reference_id field is required (max 100 characters).'));
         }
 
         $userId = (int) ($body['user_id'] ?? 0);
@@ -261,13 +262,13 @@ final class BillingService
             $user = Database::fetchOne('SELECT * FROM users WHERE email = ?', [$email]);
         }
         if ($user === null) {
-            throw new \InvalidArgumentException('Pelanggan (user_id atau email) tidak ditemukan.');
+            throw new \InvalidArgumentException(I18n::t('Customer (user_id or email) not found.'));
         }
         $targetUserId = (int) $user['id'];
 
         $planCode = strtolower(trim((string) ($body['plan_code'] ?? $body['plan'] ?? $user['plan_code'])));
         if (!isset(Config::plans()[$planCode])) {
-            throw new \InvalidArgumentException('Kode paket tidak valid: ' . $planCode);
+            throw new \InvalidArgumentException(I18n::t('Invalid plan code: ') . $planCode);
         }
 
         $amount = isset($body['amount']) ? max(0, (int) $body['amount']) : (int) Config::plan($planCode)['price_idr'];
@@ -308,7 +309,7 @@ final class BillingService
                 null,
                 'billing_webhook_paid',
                 'info',
-                'Pembayaran Berhasil (' . $referenceId . ')',
+                I18n::t('Payment successful (') . $referenceId . ')',
                 "Paket " . Config::plan($planCode)['name'] . " telah aktif melalui konfirmasi payment gateway."
             );
             AuditLogger::log($targetUserId, 'billing.webhook_paid', [
@@ -353,7 +354,7 @@ final class BillingService
                 null,
                 'billing_past_due',
                 'warning',
-                'Pembayaran Gagal — Masa Tenggang Aktif',
+                I18n::t('Payment failed — grace period active'),
                 "Pembayaran {$referenceId} gagal. Akun berstatus past_due hingga {$graceUntil} UTC."
             );
             AuditLogger::log($targetUserId, 'billing.webhook_past_due', ['reference_id' => $referenceId, 'grace_until' => $graceUntil]);
@@ -393,7 +394,7 @@ final class BillingService
             ];
         }
 
-        throw new \InvalidArgumentException('Event webhook tidak didukung: ' . $event);
+        throw new \InvalidArgumentException(I18n::t('Unsupported webhook event: ') . $event);
     }
 
     /**

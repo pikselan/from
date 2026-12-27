@@ -13,7 +13,7 @@ use From\Core\Database;
 final class GrowthService
 {
     public const CATEGORIES = ['note', 'deploy', 'campaign', 'incident'];
-    public const MATCH_TYPES = ['path' => 'Path halaman', 'event' => 'Nama event kustom'];
+    public const MATCH_TYPES = ['path' => 'Page path', 'event' => 'Custom event name'];
 
     public static function annotations(int $siteId, int $limit = 30): array
     {

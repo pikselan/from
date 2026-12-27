@@ -33,23 +33,23 @@ $query = static function (array $overrides = []) use ($filters): string {
 
 <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
     <div>
-        <h1 class="text-lg font-bold text-slate-900 dark:text-white">Domain terdaftar</h1>
-        <p class="text-xs text-slate-500 dark:text-slate-400"><?= $num($result['total']) ?> domain · halaman <?= (int) $result['page'] ?> dari <?= (int) $result['pages'] ?></p>
+        <h1 class="text-lg font-bold text-slate-900 dark:text-white">Registered domains</h1>
+        <p class="text-xs text-slate-500 dark:text-slate-400"><?= $num($result['total']) ?> domains · page <?= (int) $result['page'] ?> of <?= (int) $result['pages'] ?></p>
     </div>
     <form method="get" action="/admin/sites" class="flex flex-wrap items-end gap-2">
         <div>
-            <label for="q" class="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Cari</label>
-            <input id="q" type="search" name="q" value="<?= Security::e($filters['q']) ?>" placeholder="domain atau email pemilik" class="from-input py-1.5 text-xs">
+            <label for="q" class="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Search</label>
+            <input id="q" type="search" name="q" value="<?= Security::e($filters['q']) ?>" placeholder="domain or owner email" class="from-input py-1.5 text-xs">
         </div>
         <div>
             <label for="status" class="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Status</label>
             <select id="status" name="status" class="from-input py-1.5 text-xs">
-                <option value="">Semua</option>
-                <option value="active" <?= $filters['status'] === 'active' ? 'selected' : '' ?>>Aktif</option>
-                <option value="locked" <?= $filters['status'] === 'locked' ? 'selected' : '' ?>>Terkunci</option>
+                <option value="">All</option>
+                <option value="active" <?= $filters['status'] === 'active' ? 'selected' : '' ?>>Active</option>
+                <option value="locked" <?= $filters['status'] === 'locked' ? 'selected' : '' ?>>Locked</option>
             </select>
         </div>
-        <button type="submit" class="from-btn-primary py-1.5 text-xs">Terapkan</button>
+        <button type="submit" class="from-btn-primary py-1.5 text-xs">Apply</button>
         <a href="/admin/sites" class="from-btn-secondary py-1.5 text-xs">Reset</a>
     </form>
 </div>
@@ -59,17 +59,17 @@ $query = static function (array $overrides = []) use ($filters): string {
         <thead>
         <tr class="text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500">
             <th class="py-2 pr-3">Domain</th>
-            <th class="py-2 pr-3">Pemilik</th>
-            <th class="py-2 pr-3">Paket</th>
+            <th class="py-2 pr-3">Owner</th>
+            <th class="py-2 pr-3">Plan</th>
             <th class="py-2 pr-3">Status</th>
-            <th class="py-2 pr-3">Event 7h</th>
+            <th class="py-2 pr-3">Events 7d</th>
             <th class="py-2 pr-3">Uptime</th>
-            <th class="py-2">Aksi</th>
+            <th class="py-2">Action</th>
         </tr>
         </thead>
         <tbody class="divide-y divide-slate-100 dark:divide-slate-800/70">
         <?php if ($result['rows'] === []): ?>
-            <tr><td colspan="7" class="py-6 text-center text-slate-500 dark:text-slate-400">Tidak ada domain yang cocok.</td></tr>
+            <tr><td colspan="7" class="py-6 text-center text-slate-500 dark:text-slate-400">No matching domains.</td></tr>
         <?php endif; ?>
         <?php foreach ($result['rows'] as $row): ?>
             <?php $locked = (int) $row['is_locked'] === 1; ?>
@@ -84,11 +84,11 @@ $query = static function (array $overrides = []) use ($filters): string {
                 <td class="py-2.5 pr-3 capitalize"><?= Security::e((string) $row['plan_code']) ?></td>
                 <td class="py-2.5 pr-3">
                     <?php if ($locked): ?>
-                        <span class="from-badge bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">terkunci</span>
+                        <span class="from-badge bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">locked</span>
                     <?php elseif ((int) $row['is_active'] === 1): ?>
-                        <span class="from-badge bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">aktif</span>
+                        <span class="from-badge bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">active</span>
                     <?php else: ?>
-                        <span class="from-badge bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">nonaktif</span>
+                        <span class="from-badge bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">inactive</span>
                     <?php endif; ?>
                 </td>
                 <td class="py-2.5 pr-3 tabular-nums"><?= $num($row['events_7d']) ?></td>
@@ -97,13 +97,13 @@ $query = static function (array $overrides = []) use ($filters): string {
                     <?php if ($locked): ?>
                         <form method="post" action="/admin/sites/<?= (int) $row['id'] ?>/unlock" class="inline">
                             <input type="hidden" name="_csrf" value="<?= Security::e($csrfToken) ?>">
-                            <button type="submit" class="from-btn-secondary py-1 text-[11px]">Buka kunci</button>
+                            <button type="submit" class="from-btn-secondary py-1 text-[11px]">Unlock</button>
                         </form>
                     <?php else: ?>
                         <form method="post" action="/admin/sites/<?= (int) $row['id'] ?>/lock" class="inline-flex items-center gap-1">
                             <input type="hidden" name="_csrf" value="<?= Security::e($csrfToken) ?>">
-                            <input type="text" name="reason" maxlength="180" placeholder="alasan" class="from-input py-1 text-[11px]">
-                            <button type="submit" class="from-btn-danger py-1 text-[11px]">Kunci</button>
+                            <input type="text" name="reason" maxlength="180" placeholder="reason" class="from-input py-1 text-[11px]">
+                            <button type="submit" class="from-btn-danger py-1 text-[11px]">Lock</button>
                         </form>
                     <?php endif; ?>
                 </td>
@@ -116,11 +116,11 @@ $query = static function (array $overrides = []) use ($filters): string {
 <?php if ($result['pages'] > 1): ?>
     <div class="mt-4 flex items-center gap-2 text-xs">
         <?php if ($result['page'] > 1): ?>
-            <a href="/admin/sites<?= Security::e($query(['page' => $result['page'] - 1])) ?>" class="from-btn-secondary py-1">← Sebelumnya</a>
+            <a href="/admin/sites<?= Security::e($query(['page' => $result['page'] - 1])) ?>" class="from-btn-secondary py-1">← Previous</a>
         <?php endif; ?>
-        <span class="text-slate-500 dark:text-slate-400">Halaman <?= (int) $result['page'] ?> / <?= (int) $result['pages'] ?></span>
+        <span class="text-slate-500 dark:text-slate-400">Page <?= (int) $result['page'] ?> / <?= (int) $result['pages'] ?></span>
         <?php if ($result['page'] < $result['pages']): ?>
-            <a href="/admin/sites<?= Security::e($query(['page' => $result['page'] + 1])) ?>" class="from-btn-secondary py-1">Berikutnya →</a>
+            <a href="/admin/sites<?= Security::e($query(['page' => $result['page'] + 1])) ?>" class="from-btn-secondary py-1">Next →</a>
         <?php endif; ?>
     </div>
 <?php endif; ?>

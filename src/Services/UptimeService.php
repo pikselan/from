@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace From\Services;
 
 use From\Core\Config;
+use From\Core\I18n;
 use From\Core\Database;
 use From\Core\SsrfGuard;
 
@@ -52,7 +53,7 @@ final class UptimeService
         $status = self::classifyProbeResult($httpCode, $latencyMs, $degradedMs);
         if ($status === 'down') {
             if ($errMsg === null || $errMsg === '') {
-                $errMsg = $httpCode > 0 ? "HTTP {$httpCode}" : 'Koneksi gagal atau timeout';
+                $errMsg = $httpCode > 0 ? "HTTP {$httpCode}" : I18n::t('Connection failed or timed out');
             }
         } else {
             $errMsg = null;

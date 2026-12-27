@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use From\Core\Brand;
+use From\Core\I18n;
 use From\Core\Security;
 use From\Services\SettingsService;
 
@@ -10,7 +11,7 @@ $appName = SettingsService::appName();
 /** @var ?string $error @var string $name @var string $email @var string $plan */
 ?>
 <!DOCTYPE html>
-<html lang="id" class="h-full">
+<html lang="<?= I18n::htmlLang() ?>" class="h-full">
 <head>
     <meta charset="UTF-8">
     <link rel="icon" href="/favicon.ico" sizes="32x32">
@@ -18,11 +19,11 @@ $appName = SettingsService::appName();
     <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= Security::e(Brand::title('Daftar')) ?></title>
+    <title><?= Security::e(Brand::title(t('Sign up'))) ?></title>
     <script>(function(){try{if(localStorage.getItem('from_theme')==='dark')document.documentElement.classList.add('dark');}catch(e){}})();</script>
     <link rel="stylesheet" href="/assets/css/app.css">
 </head>
-<body class="min-h-full flex items-center justify-center p-4 font-sans">
+<body class="min-h-full flex items-center justify-center bg-slate-50 p-4 font-sans dark:bg-[#0b1210]">
     <div class="w-full max-w-md">
         <div class="mb-6 text-center">
             <a href="/" class="inline-flex items-center gap-2.5">
@@ -31,8 +32,8 @@ $appName = SettingsService::appName();
                 </span>
                 <span class="text-xl font-bold text-slate-900 dark:text-white"><?= Security::e($appName) ?></span>
             </a>
-            <h1 class="mt-4 text-2xl font-bold text-slate-900 dark:text-white">Buat Akun From</h1>
-            <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">Langsung aktif dalam 10 detik, tanpa kartu kredit</p>
+            <h1 class="mt-4 text-2xl font-bold text-slate-900 dark:text-white"><?= t('Create your From account') ?></h1>
+            <p class="mt-1 text-sm text-slate-500 dark:text-slate-400"><?= t('Active in 10 seconds, no credit card required') ?></p>
         </div>
 
         <div class="from-card p-6 sm:p-7 space-y-4">
@@ -45,8 +46,8 @@ $appName = SettingsService::appName();
             <form method="POST" action="/register" class="space-y-4">
                 <?= Security::csrfField() ?>
                 <div>
-                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Nama Lengkap</label>
-                    <input type="text" name="name" required value="<?= Security::e($name ?? '') ?>" placeholder="Raka Pratama" class="from-input">
+                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"><?= t('Full name') ?></label>
+                    <input type="text" name="name" required value="<?= Security::e($name ?? '') ?>" placeholder="<?= Security::e(t('Jane Doe')) ?>" class="from-input">
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Email</label>
@@ -54,24 +55,27 @@ $appName = SettingsService::appName();
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Password</label>
-                    <input type="password" name="password" required minlength="8" placeholder="Minimal 8 karakter" class="from-input">
+                    <input type="password" name="password" required minlength="8" placeholder="<?= Security::e(t('At least 8 characters')) ?>" class="from-input">
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Paket Awal</label>
+                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"><?= t('Starting plan') ?></label>
                     <select name="plan" class="from-input">
-                        <option value="free" <?= ($plan ?? 'free') === 'free' ? 'selected' : '' ?>>Free — Rp0/bln (1 domain, 10.000 pv)</option>
-                        <option value="starter" <?= ($plan ?? '') === 'starter' ? 'selected' : '' ?>>Starter Trial 14 Hari — Rp25.000/bln (5 domain, 150.000 pv)</option>
-                        <option value="premium" <?= ($plan ?? '') === 'premium' ? 'selected' : '' ?>>Premium Trial 14 Hari — Rp100.000/bln (25 domain, 1.000.000 pv)</option>
+                        <option value="free" <?= ($plan ?? 'free') === 'free' ? 'selected' : '' ?>><?= t('Free — Rp0/mo (1 domain, 10,000 pv)') ?></option>
+                        <option value="starter" <?= ($plan ?? '') === 'starter' ? 'selected' : '' ?>><?= t('Starter 14-day trial — Rp25,000/mo (5 domains, 150,000 pv)') ?></option>
+                        <option value="premium" <?= ($plan ?? '') === 'premium' ? 'selected' : '' ?>><?= t('Premium 14-day trial — Rp100,000/mo (25 domains, 1,000,000 pv)') ?></option>
                     </select>
                 </div>
-                <button type="submit" class="from-btn-primary w-full py-2.5">Daftar & Buat Workspace</button>
+                <button type="submit" class="from-btn-primary w-full py-2.5"><?= t('Sign up & create workspace') ?></button>
             </form>
         </div>
 
         <p class="mt-5 text-center text-sm text-slate-600 dark:text-slate-400">
-            Sudah punya akun? <a href="/login" class="font-semibold text-emerald-600 hover:underline dark:text-emerald-400">Masuk di sini</a>
+            <?= t('Already have an account?') ?> <a href="/login" class="font-semibold text-emerald-600 hover:underline dark:text-emerald-400"><?= t('Sign in') ?></a>
         </p>
     </div>
-    <p class="mt-4 text-center text-[11px] text-slate-400"><?= Security::e(Brand::NAME) ?> · <?= Security::e(Brand::tagline()) ?></p>
+    <div class="mt-4 flex flex-col items-center gap-2">
+    <?php $variant = 'bare'; require __DIR__ . '/../partials/lang-switcher.php'; ?>
+    <p class="text-center text-[11px] text-slate-400"><?= Security::e(Brand::NAME) ?> · <?= Security::e(Brand::tagline()) ?></p>
+</div>
 </body>
 </html>

@@ -285,6 +285,47 @@ disimpan dan catatan privasi ikut tercetak di footer lembar.
 
 ---
 
+## Multi-bahasa (English default + Bahasa Indonesia)
+
+Seluruh antarmuka tersedia dalam **English (default)** dan **Bahasa Indonesia**. Teks sumber di view
+selalu Bahasa Inggris; katalog terjemahan tinggal memetakan teks Inggris ke Bahasa Indonesia, sehingga
+English tidak pernah kosong dan terjemahan bisa ditambah bertahap.
+
+### Cara memilih bahasa
+1. `?lang=en` / `?lang=id` pada URL mana pun — pilihan disimpan di sesi + cookie `from_lang` (1 tahun).
+2. Tombol **EN / ID** di header & footer landing, header dashboard, dan header panel admin.
+3. Tanpa pilihan eksplisit: urutan prioritas `?lang` → sesi → cookie → `Accept-Language: id` → `en`.
+
+### Arsitektur
+| Berkas | Peran |
+| --- | --- |
+| `src/Core/I18n.php` | `I18n::init()`, `locale()`, `htmlLang()`, `t($en, $params)`, `switchUrl($locale)`, helper global `t()`; `SUPPORTED = ['en','id']` |
+| `lang/en.php` | Kosong secara sengaja — English adalah teks sumber di view |
+| `lang/id.php` | Katalog `'English source' => 'Terjemahan'` |
+| `src/Views/partials/lang-switcher.php` | Komponen EN/ID (`$variant = 'pill' \| 'bare'`) |
+
+`src/bootstrap.php` memanggil `I18n::init()` setelah sesi dimulai. `t()` menerima placeholder gaya
+`:name` (`t('Hi :name', ['name' => $user])`) dan selalu fallback ke teks Inggris bila kunci belum ada.
+
+### Menambah terjemahan
+1. Tulis teks Inggris baru di view/service sebagai `<?= t('Save changes') ?>` (kutip tunggal).
+2. Tambahkan pasangan di `lang/id.php`:
+   ```php
+   'Save changes' => 'Simpan perubahan',
+   ```
+3. Nilai dinamis di-escape: `<?= Security::e(t('Hi :name', ['name' => $name])) ?>`; string untuk
+   JavaScript memakai `json_encode(t('...'))`.
+
+### Cakupan lokalisasi
+- Halaman publik: `/`, `/demo`, `/share/{token}`, seluruh halaman auth (`login`, `login/totp`,
+  `register`, `forgot-password`, `reset-password`, `verify-email`).
+- Dashboard tenant: analytics, SEO, security, uptime, reports (termasuk lembar ekspor SVG/JPG/Cetak),
+  growth, sites, billing (termasuk faktur PDF), settings.
+- Panel admin: overview, users, sites, payments, audit, settings, ops, user detail, error/forbidden.
+- Pesan layanan: validasi & flash `SiteService`, `BillingService`, `SubscriptionService`,
+  `AdminService`, `SeoAuditService`, `SecurityAuditService`, `CollectorService` (JSON API),
+  `SsrfGuard`, `InvoiceService`, `ExportService`, `MailService`, `PaymentGatewayService`, `Chart`.
+
 ## Menjalankan Pengujian Otomatis
 
 Suite pengujian utama berjalan **offline** memakai database SQLite sekali-pakai (`storage/testsuite-<pid>.db`) sehingga tidak pernah menyentuh data produksi:

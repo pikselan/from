@@ -12,11 +12,11 @@ use From\Core\Security;
 /** @var string $csrfToken */
 
 $groupMeta = [
-    'branding' => ['Branding & identitas', 'Nama aplikasi, URL dasar, dan kontak dukungan.'],
-    'payment' => ['Pembayaran', 'Gateway, rekening transfer, QRIS, dan aturan verifikasi.'],
-    'analytics' => ['Analitik & tracking', 'Perilaku collector dan tampilan laporan.'],
-    'notifications' => ['Notifikasi & email', 'Pengirim email, digest, dan webhook alert.'],
-    'security' => ['Keamanan', 'Pembatasan akses panel admin dan kebijakan cookie sesi.'],
+    'branding' => ['Branding & identity', 'Application name, base URL, and support contact.'],
+    'payment' => ['Payments', 'Gateway, bank transfer account, QRIS, and verification rules.'],
+    'analytics' => ['Analytics & tracking', 'Collector behaviour and report display.'],
+    'notifications' => ['Notifications & email', 'Sender email, digests, and alert webhooks.'],
+    'security' => ['Security', 'Admin panel access restrictions and session cookie policy.'],
 ];
 ?>
 
@@ -29,10 +29,10 @@ $groupMeta = [
 <?php endif; ?>
 
 <div class="mb-4">
-    <h1 class="text-lg font-bold text-slate-900 dark:text-white">Konfigurasi aplikasi</h1>
+    <h1 class="text-lg font-bold text-slate-900 dark:text-white"><?= t('Application configuration') ?></h1>
     <p class="text-xs text-slate-500 dark:text-slate-400">
-        Nilai di sini menimpa <code>.env</code> / <code>config/config.php</code>. Rahasia disimpan
-        terenkripsi AES-256-GCM dan tidak pernah ditampilkan kembali.
+        <?= t('Values here override') ?> <code>.env</code> / <code>config/config.php</code>.
+        <?= t('Secrets are stored encrypted with AES-256-GCM and never shown again.') ?>
     </p>
 </div>
 
@@ -43,8 +43,8 @@ $groupMeta = [
         <?php $meta = $groupMeta[$groupKey] ?? [ucfirst($groupKey), '']; ?>
         <section class="from-card p-4">
             <header class="mb-3">
-                <h2 class="text-sm font-semibold text-slate-900 dark:text-white"><?= Security::e($meta[0]) ?></h2>
-                <p class="text-[11px] text-slate-500 dark:text-slate-400"><?= Security::e($meta[1]) ?></p>
+                <h2 class="text-sm font-semibold text-slate-900 dark:text-white"><?= Security::e(t($meta[0])) ?></h2>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400"><?= Security::e(t($meta[1])) ?></p>
             </header>
             <div class="grid gap-3 sm:grid-cols-2">
                 <?php foreach ($fields as $key => $field): ?>
@@ -56,9 +56,9 @@ $groupMeta = [
                     ?>
                     <div class="<?= in_array($field['type'], ['textarea'], true) ? 'sm:col-span-2' : '' ?>">
                         <label for="<?= Security::e($id) ?>" class="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                            <?= Security::e((string) $field['label']) ?>
+                            <?= Security::e(t((string) $field['label'])) ?>
                             <?php if ($hasSecret): ?>
-                                <span class="ml-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">tersimpan</span>
+                                <span class="ml-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300"><?= t('stored') ?></span>
                             <?php endif; ?>
                         </label>
 
@@ -67,7 +67,7 @@ $groupMeta = [
                             <label class="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
                                 <input type="checkbox" name="s[<?= Security::e($key) ?>]" value="1" <?= $value === '1' ? 'checked' : '' ?>
                                        class="h-4 w-4 rounded border-slate-300 text-emerald-600">
-                                Aktif
+                                <?= t('On') ?>
                             </label>
                         <?php elseif ($field['type'] === 'select'): ?>
                             <select id="<?= Security::e($id) ?>" name="s[<?= Security::e($key) ?>]" class="from-input py-1.5 text-xs">
@@ -82,7 +82,7 @@ $groupMeta = [
                                       class="from-input w-full text-xs"><?= Security::e($value) ?></textarea>
                         <?php elseif ($isSecret): ?>
                             <input id="<?= Security::e($id) ?>" type="password" name="s[<?= Security::e($key) ?>]" value="" autocomplete="new-password"
-                                   placeholder="<?= $hasSecret ? '•••••••• (kosongkan bila tidak diubah)' : 'Belum diset' ?>"
+                                   placeholder="<?= $hasSecret ? '•••••••• (leave blank to keep)' : 'Not set' ?>"
                                    class="from-input w-full py-1.5 text-xs">
                             <?php if ($hasSecret): ?>
                                 <label class="mt-1 flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
@@ -107,13 +107,13 @@ $groupMeta = [
     <?php endforeach; ?>
 
     <div class="flex items-center gap-2">
-        <button type="submit" class="from-btn-primary">Simpan konfigurasi</button>
-        <a href="/admin" class="from-btn-secondary">Batal</a>
+        <button type="submit" class="from-btn-primary">Save configuration</button>
+        <a href="/admin" class="from-btn-secondary">Cancel</a>
     </div>
 </form>
 
 <section class="from-card mt-4 p-4">
-    <h2 class="mb-2 text-sm font-semibold text-slate-900 dark:text-white">Informasi sistem</h2>
+    <h2 class="mb-2 text-sm font-semibold text-slate-900 dark:text-white">System information</h2>
     <dl class="grid gap-x-6 gap-y-1.5 text-[11px] sm:grid-cols-2 lg:grid-cols-3">
         <?php
         $info = [

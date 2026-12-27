@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace From\Services;
 
 use From\Core\Logger;
+use From\Core\I18n;
 use From\Core\SsrfGuard;
 
 /**
@@ -50,12 +51,12 @@ final class PaymentGatewayService
     public static function createSnapTransaction(array $order): array
     {
         if (!self::isAutomatic()) {
-            return ['ok' => false, 'error' => 'Gateway otomatis belum aktif (isi provider + server key di /admin/settings).'];
+            return ['ok' => false, 'error' => I18n::t('Automatic gateway is not active yet (fill in provider + server key in /admin/settings).')];
         }
         $orderId = (string) ($order['order_id'] ?? '');
         $gross = (int) ($order['gross_amount'] ?? 0);
         if ($orderId === '' || $gross <= 0) {
-            return ['ok' => false, 'error' => 'order_id dan gross_amount wajib diisi.'];
+            return ['ok' => false, 'error' => I18n::t('order_id and gross_amount are required.')];
         }
         $base = self::isProduction() ? 'https://app.midtrans.com' : 'https://app.sandbox.midtrans.com';
         $payload = [
@@ -74,7 +75,7 @@ final class PaymentGatewayService
 
         $guard = SsrfGuard::validateUrl($base . '/snap/v1/transactions');
         if (empty($guard['ok'])) {
-            return ['ok' => false, 'error' => 'Gateway diblokir pengaman SSRF.'];
+            return ['ok' => false, 'error' => I18n::t('The gateway was blocked by the SSRF guard.')];
         }
 
         $context = stream_context_create([
@@ -89,11 +90,11 @@ final class PaymentGatewayService
         $response = @file_get_contents($base . '/snap/v1/transactions', false, $context);
         if ($response === false) {
             Logger::warning('billing', 'Midtrans Snap request failed', ['order_id' => $orderId]);
-            return ['ok' => false, 'error' => 'Tidak dapat menghubungi gateway.'];
+            return ['ok' => false, 'error' => I18n::t('Unable to reach the gateway.')];
         }
         $decoded = json_decode($response, true);
         if (!is_array($decoded) || empty($decoded['token'])) {
-            $message = is_array($decoded) ? (string) ($decoded['error_messages'][0] ?? 'respons gateway tidak valid') : 'respons gateway tidak valid';
+            $message = is_array($decoded) ? (string) ($decoded['error_messages'][0] ?? I18n::t('invalid gateway response')) : I18n::t('invalid gateway response');
             return ['ok' => false, 'error' => $message];
         }
         return [

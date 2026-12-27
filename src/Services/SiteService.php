@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace From\Services;
 
 use From\Core\Database;
+use From\Core\I18n;
 use From\Core\Security;
 
 final class SiteService
@@ -91,7 +92,7 @@ final class SiteService
 
         $domain = Security::normalizeDomain((string) ($data['domain'] ?? ''));
         if (!Security::isValidDomain($domain)) {
-            throw new \InvalidArgumentException('Nama domain tidak valid. Masukkan domain seperti example.com.');
+            throw new \InvalidArgumentException(I18n::t('Invalid domain name. Enter a domain such as example.com.'));
         }
 
         $dup = Database::fetchOne('SELECT id FROM sites WHERE user_id = ? AND domain = ?', [$ownerId, $domain]);
@@ -115,7 +116,7 @@ final class SiteService
             $scheme = in_array($domain, ['localhost', '127.0.0.1'], true) || str_starts_with($domain, '127.0.0.1:') ? 'http' : 'https';
             $uptimeUrl = $scheme . '://' . $domain . '/';
         } elseif (!filter_var($uptimeUrl, FILTER_VALIDATE_URL) || !preg_match('#^https?://#i', $uptimeUrl)) {
-            throw new \InvalidArgumentException('URL monitor uptime harus diawali http:// atau https://.');
+            throw new \InvalidArgumentException(I18n::t('The uptime monitor URL must start with http:// or https://.'));
         }
 
         $failThreshold = max(1, min(5, (int) ($data['uptime_fail_threshold'] ?? 3)));
@@ -129,11 +130,11 @@ final class SiteService
         $customCollector = null;
         if (!empty($data['custom_collector_domain'])) {
             if (empty($plan['custom_cname'])) {
-                throw new \DomainException('Fitur Custom CNAME/Proxy tersedia khusus paket Premium.');
+                throw new \DomainException(I18n::t('The Custom CNAME/Proxy feature is available on the Premium plan only.'));
             }
             $customCollector = Security::normalizeDomain((string) $data['custom_collector_domain']);
             if (!Security::isValidDomain($customCollector)) {
-                throw new \InvalidArgumentException('Custom CNAME domain tidak valid.');
+                throw new \InvalidArgumentException(I18n::t('Invalid custom CNAME domain.'));
             }
         }
 
@@ -165,7 +166,7 @@ final class SiteService
     {
         $site = self::getOwnedSite($ownerId, $siteId);
         if ($site === null) {
-            throw new \InvalidArgumentException('Domain tidak ditemukan.');
+            throw new \InvalidArgumentException(I18n::t('Domain not found.'));
         }
 
         $billing = SubscriptionService::ensureUserBilling($ownerId);
@@ -184,7 +185,7 @@ final class SiteService
         $uptimeEnabled = array_key_exists('uptime_enabled', $data) ? (!empty($data['uptime_enabled']) ? 1 : 0) : ((int) $site['uptime_enabled']);
         $uptimeUrl = isset($data['uptime_url']) ? trim((string) $data['uptime_url']) : (string) ($site['uptime_url'] ?? '');
         if ($uptimeUrl !== '' && (!filter_var($uptimeUrl, FILTER_VALIDATE_URL) || !preg_match('#^https?://#i', $uptimeUrl))) {
-            throw new \InvalidArgumentException('URL uptime harus diawali http:// atau https://.');
+            throw new \InvalidArgumentException(I18n::t('The uptime URL must start with http:// or https://.'));
         }
 
         $failThreshold = isset($data['uptime_fail_threshold'])
@@ -202,7 +203,7 @@ final class SiteService
                 }
                 $norm = Security::normalizeDomain($rawCustom);
                 if (!Security::isValidDomain($norm)) {
-                    throw new \InvalidArgumentException('Custom CNAME domain tidak valid.');
+                    throw new \InvalidArgumentException(I18n::t('Invalid custom CNAME domain.'));
                 }
                 $customCollector = $norm;
             }
@@ -232,7 +233,7 @@ final class SiteService
     {
         $site = self::getOwnedSite($ownerId, $siteId);
         if ($site === null) {
-            throw new \InvalidArgumentException('Domain tidak ditemukan.');
+            throw new \InvalidArgumentException(I18n::t('Domain not found.'));
         }
         do {
             $newKey = Security::generateSiteKey();
@@ -251,7 +252,7 @@ final class SiteService
     {
         $site = self::getOwnedSite($ownerId, $siteId);
         if ($site === null) {
-            throw new \InvalidArgumentException('Domain tidak ditemukan.');
+            throw new \InvalidArgumentException(I18n::t('Domain not found.'));
         }
         $domain = (string) $site['domain'];
         Database::execute('DELETE FROM sites WHERE id = ? AND user_id = ?', [$siteId, $ownerId]);
@@ -306,13 +307,13 @@ final class SiteService
     {
         $site = self::getOwnedSite($ownerId, $siteId);
         if ($site === null) {
-            throw new \InvalidArgumentException('Domain tidak ditemukan.');
+            throw new \InvalidArgumentException(I18n::t('Domain not found.'));
         }
         $billing = SubscriptionService::ensureUserBilling($ownerId);
         $plan = $billing['plan'];
         $maxShares = (int) ($plan['max_share_links'] ?? 0);
         if ($maxShares <= 0) {
-            throw new \DomainException('Fitur Share Link Read-Only tersedia pada paket Starter (1 link) dan Premium.');
+            throw new \DomainException(I18n::t('Read-only share links are available on Starter (1 link) and Premium.'));
         }
 
         $existing = Database::fetchOne(
@@ -352,7 +353,7 @@ final class SiteService
     {
         $site = self::getOwnedSite($ownerId, $siteId);
         if ($site === null) {
-            throw new \InvalidArgumentException('Domain tidak ditemukan.');
+            throw new \InvalidArgumentException(I18n::t('Domain not found.'));
         }
         Database::execute('UPDATE share_links SET is_active = 0 WHERE site_id = ? AND user_id = ?', [$siteId, $ownerId]);
         AuditLogger::log($ownerId, 'share_link.revoked', ['site_id' => $siteId, 'domain' => $site['domain']]);

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use From\Core\Brand;
+use From\Core\I18n;
 use From\Core\Security;
 use From\Services\ReportService;
 
@@ -51,7 +52,7 @@ $exportBase = '/app/reports/export?year=' . (int) $period['year'] . '&month=' . 
 $meter = static function (array $rows, string $labelKey, string $valueKey, int $limit = 6, ?callable $labeler = null) use ($num, $palette): string {
     $rows = array_slice($rows, 0, $limit);
     if ($rows === []) {
-        return '<p class="py-2 text-[11px] text-slate-400">Belum ada data pada periode ini.</p>';
+        return '<p class="py-2 text-[11px] text-slate-400">' . t('No data for this period.') . '</p>';
     }
     $max = 1;
     $total = 0;
@@ -84,7 +85,7 @@ foreach ($report['locales'] as $row) {
     $code = strtoupper((string) $row['code']);
     $localeRows[] = [
         'flag' => $flagOf($code) . ' ',
-        'label' => ($countryNames[$code] ?? ($code === 'XX' ? 'Tidak diketahui' : $code)),
+        'label' => ($countryNames[$code] ?? ($code === 'XX' ? t('Unknown') : $code)),
         'hits' => (int) $row['hits'],
     ];
 }
@@ -175,20 +176,20 @@ $topDevice = $report['devices'][0] ?? null;
 
 <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
     <div>
-        <h1 class="text-lg font-bold text-slate-900 dark:text-white">Periode <?= Security::e((string) $period['label']) ?></h1>
+        <h1 class="text-lg font-bold text-slate-900 dark:text-white"><?= t('Period') ?> <?= Security::e((string) $period['label']) ?></h1>
         <p class="text-[11px] text-slate-500 dark:text-slate-400">
-            <?= Security::e($siteDomain) ?> · retensi data mentah <?= (int) $period['retention_days'] ?> hari ·
+            <?= Security::e($siteDomain) ?> · <?= t('raw data retention') ?> <?= (int) $period['retention_days'] ?> <?= t('days') ?> ·
             <?= Security::e((string) $summary['first_seen']) ?> → <?= Security::e((string) $summary['last_seen']) ?> UTC
         </p>
     </div>
     <div id="reportToolbar" class="flex flex-wrap items-end gap-2">
         <form method="get" action="/app/reports" class="flex items-end gap-2">
-            <select name="month" class="from-input py-1.5 text-xs" aria-label="Bulan">
+            <select name="month" class="from-input py-1.5 text-xs" aria-label="<?= Security::e(t('Month')) ?>">
                 <?php for ($m = 1; $m <= 12; $m++): ?>
                     <option value="<?= $m ?>" <?= (int) $period['month'] === $m ? 'selected' : '' ?>><?= Security::e(ReportService::monthLabel($m)) ?></option>
                 <?php endfor; ?>
             </select>
-            <select name="year" class="from-input py-1.5 text-xs" aria-label="Tahun">
+            <select name="year" class="from-input py-1.5 text-xs" aria-label="<?= Security::e(t('Year')) ?>">
                 <?php foreach ($reportYears as $year): ?>
                     <option value="<?= (int) $year ?>" <?= (int) $period['year'] === (int) $year ? 'selected' : '' ?>><?= (int) $year ?></option>
                 <?php endforeach; ?>
@@ -196,32 +197,30 @@ $topDevice = $report['devices'][0] ?? null;
                     <option value="<?= (int) $period['year'] ?>" selected><?= (int) $period['year'] ?></option>
                 <?php endif; ?>
             </select>
-            <button type="submit" class="from-btn-primary py-1.5 text-xs">Tampilkan</button>
+            <button type="submit" class="from-btn-primary py-1.5 text-xs"><?= t('Show') ?></button>
         </form>
-        <button type="button" id="exportJpgBtn" class="from-btn-primary py-1.5 text-xs">Unduh JPG (A4 portrait)</button>
-        <a href="<?= Security::e($exportBase) ?>&amp;format=svg&amp;dl=1" class="from-btn-secondary py-1.5 text-xs">SVG</a>
-        <button type="button" id="printBtn" class="from-btn-secondary py-1.5 text-xs">Cetak</button>
+        <button type="button" id="exportJpgBtn" class="from-btn-primary py-1.5 text-xs"><?= t('Download JPG (A4 portrait)') ?></button>
+        <button type="button" id="printBtn" class="from-btn-secondary py-1.5 text-xs"><?= t('Print') ?></button>
     </div>
 </div>
 
 <?php if ((int) $summary['pageviews'] === 0 && (int) $summary['bots'] === 0): ?>
     <div class="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
-        Belum ada data untuk periode ini. Data mentah hanya disimpan sesuai retensi paket —
-        coba pilih bulan berjalan atau cek pemasangan snippet.
+        <?= t('No data for this period. Raw data is kept only for your plan retention window — try the current month or check the snippet installation.') ?>
     </div>
 <?php endif; ?>
 
 <div class="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">
     <?php
     $kpis = [
-        ['Pageview', $num((int) $summary['pageviews'])],
-        ['Visitor unik', $num((int) $summary['unique_visitors'])],
-        ['Sesi', $num((int) $summary['sessions'])],
-        ['Halaman/sesi', $dec((float) $summary['pages_per_session'])],
-        ['Durasi rata-rata', $duration((int) $summary['avg_duration_sec'])],
-        ['Halaman 404', $num((int) $summary['not_found'])],
-        ['Hit bot', $num((int) $summary['bots'])],
-        ['Rata-rata/hari', $num($avgPerDay)],
+        ['Pageviews', $num((int) $summary['pageviews'])],
+        [t('Unique visitors'), $num((int) $summary['unique_visitors'])],
+        [t('Sessions'), $num((int) $summary['sessions'])],
+        [t('Pages/session'), $dec((float) $summary['pages_per_session'])],
+        [t('Avg. duration'), $duration((int) $summary['avg_duration_sec'])],
+        ['404 pages', $num((int) $summary['not_found'])],
+        [t('Bot hits'), $num((int) $summary['bots'])],
+        [t('Average/day'), $num($avgPerDay)],
     ];
     foreach ($kpis as $kpi): ?>
         <div class="report-card from-card px-3 py-2.5">
@@ -237,9 +236,9 @@ $topDevice = $report['devices'][0] ?? null;
         <div class="mb-3 flex items-start justify-between gap-2">
             <div>
                 <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Monthly history</h2>
-                <p class="mt-0.5 text-[10px] text-slate-400">pageview 12 bulan terakhir</p>
+                <p class="mt-0.5 text-[10px] text-slate-400"><?= t('pageviews, last 12 months') ?></p>
             </div>
-            <p class="text-right text-[10px] text-slate-400">tertinggi<br><span class="text-[12px] font-semibold text-slate-700 dark:text-slate-200"><?= $monthPeak !== null ? Security::e((string) $monthPeak['label']) . ' · ' . $num((int) $monthPeak['pageviews']) : '—' ?></span></p>
+            <p class="text-right text-[10px] text-slate-400"><?= t('peak') ?><br><span class="text-[12px] font-semibold text-slate-700 dark:text-slate-200"><?= $monthPeak !== null ? Security::e((string) $monthPeak['label']) . ' · ' . $num((int) $monthPeak['pageviews']) : '—' ?></span></p>
         </div>
         <div class="relative h-48"><canvas id="chart-monthly"></canvas></div>
         <div class="mt-3 flex flex-wrap gap-1.5">
@@ -254,7 +253,7 @@ $topDevice = $report['devices'][0] ?? null;
     <section class="report-card from-card p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Devices</h2>
-            <p class="mt-0.5 text-[10px] text-slate-400"><?= $num($deviceTotal) ?> sesi perangkat<?= $topDevice !== null ? ' · terbanyak ' . Security::e(ucfirst((string) $topDevice['label'])) : '' ?></p>
+            <p class="mt-0.5 text-[10px] text-slate-400"><?= $num($deviceTotal) ?> <?= t('device sessions') ?><?= $topDevice !== null ? ' · ' . t('top:') . ' ' . Security::e(ucfirst((string) $topDevice['label'])) : '' ?></p>
         </div>
         <div class="relative h-48"><canvas id="chart-devices"></canvas></div>
     </section>
@@ -263,9 +262,9 @@ $topDevice = $report['devices'][0] ?? null;
         <div class="mb-3 flex items-start justify-between gap-2">
             <div>
                 <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Days of month</h2>
-                <p class="mt-0.5 text-[10px] text-slate-400">tren pageview tanggal 1–<?= count($dayRows) ?> · rata-rata <?= $num($avgPerDay) ?>/hari</p>
+                <p class="mt-0.5 text-[10px] text-slate-400"><?= t('pageview trend, day 1–') ?><?= count($dayRows) ?> · <?= t('average') ?> <?= $num($avgPerDay) ?>/<?= t('day') ?></p>
             </div>
-            <p class="text-right text-[10px] text-slate-400">puncak<br><span class="text-[12px] font-semibold text-slate-700 dark:text-slate-200"><?= $dayPeak !== null ? $num((int) $dayPeak['pageviews']) . ' · tgl ' . (int) $dayPeak['day'] : '—' ?></span></p>
+            <p class="text-right text-[10px] text-slate-400"><?= t('peak') ?><br><span class="text-[12px] font-semibold text-slate-700 dark:text-slate-200"><?= $dayPeak !== null ? $num((int) $dayPeak['pageviews']) . ' · ' . t('day') . ' ' . (int) $dayPeak['day'] : '—' ?></span></p>
         </div>
         <div class="relative h-48"><canvas id="chart-days"></canvas></div>
     </section>
@@ -273,7 +272,7 @@ $topDevice = $report['devices'][0] ?? null;
     <section class="report-card from-card p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Operating systems</h2>
-            <p class="mt-0.5 text-[10px] text-slate-400"><?= $num(array_sum(array_map(static fn(array $r): int => (int) $r['hits'], $report['os']))) ?> sesi</p>
+            <p class="mt-0.5 text-[10px] text-slate-400"><?= $num(array_sum(array_map(static fn(array $r): int => (int) $r['hits'], $report['os']))) ?> <?= t('sessions') ?></p>
         </div>
         <div class="relative h-48"><canvas id="chart-os"></canvas></div>
     </section>
@@ -282,9 +281,9 @@ $topDevice = $report['devices'][0] ?? null;
         <div class="mb-3 flex items-start justify-between gap-2">
             <div>
                 <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Hours (UTC)</h2>
-                <p class="mt-0.5 text-[10px] text-slate-400">distribusi 24 jam</p>
+                <p class="mt-0.5 text-[10px] text-slate-400"><?= t('24-hour distribution') ?></p>
             </div>
-            <p class="text-right text-[10px] text-slate-400">jam tersibuk<br><span class="text-[12px] font-semibold text-slate-700 dark:text-slate-200"><?= $hourPeak !== null ? sprintf('%02d:00', (int) $hourPeak['hour']) . ' · ' . $num((int) $hourPeak['pageviews']) : '—' ?></span></p>
+            <p class="text-right text-[10px] text-slate-400"><?= t('busiest hour') ?><br><span class="text-[12px] font-semibold text-slate-700 dark:text-slate-200"><?= $hourPeak !== null ? sprintf('%02d:00', (int) $hourPeak['hour']) . ' · ' . $num((int) $hourPeak['pageviews']) : '—' ?></span></p>
         </div>
         <div class="relative h-44"><canvas id="chart-hours"></canvas></div>
     </section>
@@ -292,7 +291,7 @@ $topDevice = $report['devices'][0] ?? null;
     <section class="report-card from-card p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Browsers</h2>
-            <p class="mt-0.5 text-[10px] text-slate-400">peramban terbanyak</p>
+            <p class="mt-0.5 text-[10px] text-slate-400"><?= t('top browsers') ?></p>
         </div>
         <?= $meter($report['browsers'], 'label', 'hits', 6) ?>
     </section>
@@ -300,7 +299,7 @@ $topDevice = $report['devices'][0] ?? null;
     <section class="report-card from-card p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Days of week</h2>
-            <p class="mt-0.5 text-[10px] text-slate-400">pageview per hari dalam sepekan</p>
+            <p class="mt-0.5 text-[10px] text-slate-400"><?= t('pageviews per weekday') ?></p>
         </div>
         <div class="relative h-44"><canvas id="chart-dow"></canvas></div>
     </section>
@@ -308,7 +307,7 @@ $topDevice = $report['devices'][0] ?? null;
     <section class="report-card from-card p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">HTTP status</h2>
-            <p class="mt-0.5 text-[10px] text-slate-400">404: <?= $num((int) $summary['not_found']) ?> · sisanya sukses</p>
+            <p class="mt-0.5 text-[10px] text-slate-400">404: <?= $num((int) $summary['not_found']) ?> · <?= t('the rest succeeded') ?></p>
         </div>
         <div class="relative h-44"><canvas id="chart-status"></canvas></div>
     </section>
@@ -316,7 +315,7 @@ $topDevice = $report['devices'][0] ?? null;
     <section class="report-card from-card p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">File type</h2>
-            <p class="mt-0.5 text-[10px] text-slate-400">ekstensi paling sering diminta</p>
+            <p class="mt-0.5 text-[10px] text-slate-400"><?= t('most requested extensions') ?></p>
         </div>
         <div class="relative h-44"><canvas id="chart-filetype"></canvas></div>
     </section>
@@ -324,7 +323,7 @@ $topDevice = $report['devices'][0] ?? null;
     <section class="report-card from-card p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Locales (TOP <?= ReportService::TOP ?>)</h2>
-            <p class="mt-0.5 text-[10px] text-slate-400">negara pengunjung</p>
+            <p class="mt-0.5 text-[10px] text-slate-400"><?= t('visitor countries') ?></p>
         </div>
         <?= $meter($localeRows, 'label', 'hits', 8, static fn(array $r): string => $r['flag'] . $r['label']) ?>
     </section>
@@ -332,7 +331,7 @@ $topDevice = $report['devices'][0] ?? null;
     <section class="report-card from-card p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pages-URL (TOP <?= ReportService::TOP ?>)</h2>
-            <p class="mt-0.5 text-[10px] text-slate-400">halaman paling dibuka</p>
+            <p class="mt-0.5 text-[10px] text-slate-400"><?= t('most opened pages') ?></p>
         </div>
         <?= $meter($report['pages_url'], 'path', 'hits', 8) ?>
     </section>
@@ -340,7 +339,7 @@ $topDevice = $report['devices'][0] ?? null;
     <section class="report-card from-card p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Connect to site from</h2>
-            <p class="mt-0.5 text-[10px] text-slate-400">sumber rujukan</p>
+            <p class="mt-0.5 text-[10px] text-slate-400"><?= t('referral sources') ?></p>
         </div>
         <?= $meter($report['connect_from'], 'label', 'hits', 7) ?>
     </section>
@@ -348,7 +347,7 @@ $topDevice = $report['devices'][0] ?? null;
     <section class="report-card from-card p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Visit duration</h2>
-            <p class="mt-0.5 text-[10px] text-slate-400">rata-rata <?= $duration((int) $summary['avg_duration_sec']) ?></p>
+            <p class="mt-0.5 text-[10px] text-slate-400"><?= t('average') ?> <?= $duration((int) $summary['avg_duration_sec']) ?></p>
         </div>
         <?= $meter($report['durations'], 'label', 'sessions', 6) ?>
     </section>
@@ -356,10 +355,10 @@ $topDevice = $report['devices'][0] ?? null;
     <section class="report-card from-card p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Robots / spiders</h2>
-            <p class="mt-0.5 text-[10px] text-slate-400">bot yang dihormati</p>
+            <p class="mt-0.5 text-[10px] text-slate-400"><?= t('respected bots') ?></p>
         </div>
         <?php if ($report['robots'] === []): ?>
-            <p class="py-2 text-[11px] text-slate-400">Belum ada bot tercatat.</p>
+            <p class="py-2 text-[11px] text-slate-400"><?= t('No bots recorded yet.') ?></p>
         <?php else: ?>
             <?= $meter($report['robots'], 'bot_name', 'hits', 7) ?>
         <?php endif; ?>
@@ -368,10 +367,10 @@ $topDevice = $report['devices'][0] ?? null;
     <section class="report-card from-card p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Search engines</h2>
-            <p class="mt-0.5 text-[10px] text-slate-400">kunjungan dari mesin pencari</p>
+            <p class="mt-0.5 text-[10px] text-slate-400"><?= t('visits from search engines') ?></p>
         </div>
         <?php if (empty($gates['search'])): ?>
-            <p class="py-2 text-[11px] text-slate-400">Tersedia mulai paket Starter.</p>
+            <p class="py-2 text-[11px] text-slate-400"><?= t('Available from the Starter plan.') ?></p>
         <?php else: ?>
             <?= $meter($report['search_engines'], 'label', 'hits', 6) ?>
         <?php endif; ?>
@@ -380,10 +379,10 @@ $topDevice = $report['devices'][0] ?? null;
     <section class="report-card from-card p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Search keyphrases</h2>
-            <p class="mt-0.5 text-[10px] text-slate-400">frasa pencarian (URL penuh tidak disimpan)</p>
+            <p class="mt-0.5 text-[10px] text-slate-400"><?= t('search phrases (full URLs are never stored)') ?></p>
         </div>
         <?php if (empty($gates['search'])): ?>
-            <p class="py-2 text-[11px] text-slate-400">Tersedia mulai paket Starter.</p>
+            <p class="py-2 text-[11px] text-slate-400"><?= t('Available from the Starter plan.') ?></p>
         <?php else: ?>
             <?= $meter($report['search_keyphrases'], 'phrase', 'hits', 6) ?>
         <?php endif; ?>
@@ -392,12 +391,12 @@ $topDevice = $report['devices'][0] ?? null;
     <section class="report-card from-card p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Search keywords</h2>
-            <p class="mt-0.5 text-[10px] text-slate-400">token dari keyphrase</p>
+            <p class="mt-0.5 text-[10px] text-slate-400"><?= t('tokens from keyphrases') ?></p>
         </div>
         <?php if (empty($gates['search'])): ?>
-            <p class="py-2 text-[11px] text-slate-400">Tersedia mulai paket Starter.</p>
+            <p class="py-2 text-[11px] text-slate-400"><?= t('Available from the Starter plan.') ?></p>
         <?php elseif ($report['search_keywords'] === []): ?>
-            <p class="py-2 text-[11px] text-slate-400">Belum ada kata kunci.</p>
+            <p class="py-2 text-[11px] text-slate-400"><?= t('No keywords yet.') ?></p>
         <?php else: ?>
             <div class="flex flex-wrap gap-1.5">
                 <?php foreach (array_slice($report['search_keywords'], 0, 16) as $row): ?>
@@ -412,12 +411,12 @@ $topDevice = $report['devices'][0] ?? null;
     <section class="report-card from-card p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Downloads</h2>
-            <p class="mt-0.5 text-[10px] text-slate-400">berkas yang diunduh</p>
+            <p class="mt-0.5 text-[10px] text-slate-400"><?= t('downloaded files') ?></p>
         </div>
         <?php if (empty($gates['downloads'])): ?>
-            <p class="py-2 text-[11px] text-slate-400">Tersedia mulai paket Starter.</p>
+            <p class="py-2 text-[11px] text-slate-400"><?= t('Available from the Starter plan.') ?></p>
         <?php elseif ($report['downloads'] === []): ?>
-            <p class="py-2 text-[11px] text-slate-400">Tidak ada unduhan.</p>
+            <p class="py-2 text-[11px] text-slate-400"><?= t('No downloads.') ?></p>
         <?php else: ?>
             <?= $meter($report['downloads'], 'path', 'hits', 6) ?>
         <?php endif; ?>
@@ -426,12 +425,12 @@ $topDevice = $report['devices'][0] ?? null;
     <section class="report-card from-card p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Hosts (anonim)</h2>
-            <p class="mt-0.5 text-[10px] text-slate-400">visitor hash harian, IP mentah tidak disimpan</p>
+            <p class="mt-0.5 text-[10px] text-slate-400"><?= t('daily visitor hash, raw IPs are never stored') ?></p>
         </div>
         <?php if (empty($gates['hosts'])): ?>
-            <p class="py-2 text-[11px] text-slate-400">Tersedia mulai paket Starter.</p>
+            <p class="py-2 text-[11px] text-slate-400"><?= t('Available from the Starter plan.') ?></p>
         <?php elseif ($report['hosts'] === []): ?>
-            <p class="py-2 text-[11px] text-slate-400">Belum ada data.</p>
+            <p class="py-2 text-[11px] text-slate-400"><?= t('No data yet.') ?></p>
         <?php else: ?>
             <?= $meter($report['hosts'], 'visitor_hash', 'hits', 6) ?>
         <?php endif; ?>
@@ -454,7 +453,7 @@ $topDevice = $report['devices'][0] ?? null;
         <div class="mb-3 flex items-start justify-between gap-2">
             <div>
                 <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Core Web Vitals (RUM 30 hari)</h2>
-                <p class="mt-0.5 text-[10px] text-slate-400">Diukur di browser pengunjung tanpa cookie — p75 per metrik</p>
+                <p class="mt-0.5 text-[10px] text-slate-400"><?= t('Measured in the visitor browser without cookies — p75 per metric') ?></p>
             </div>
             <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">web-vitals</span>
         </div>
@@ -485,9 +484,9 @@ $topDevice = $report['devices'][0] ?? null;
 <?php endif; ?>
 
 <p class="mt-3 text-[10px] text-slate-400 dark:text-slate-500">
-    <?= Security::e(Brand::MICROCOPY['export']) ?> · <?= Security::e(Brand::NAME) ?> ·
-    Sumber: <code>raw_events</code>, <code>daily_site_stats</code>, <code>bot_hits</code> · dibuat <?= Security::e(gmdate('Y-m-d H:i')) ?> UTC ·
-    grafik dirender lokal dengan Chart.js (tanpa CDN) dan angka mentah selalu ditampilkan di samping setiap grafik.
+    <?= Security::e(t(Brand::MICROCOPY['export'])) ?> · <?= Security::e(Brand::NAME) ?> ·
+    <?= t('Source:') ?> <code>raw_events</code>, <code>daily_site_stats</code>, <code>bot_hits</code> · <?= t('generated') ?> <?= Security::e(gmdate('Y-m-d H:i')) ?> UTC ·
+    <?= t('charts are rendered locally with Chart.js (no CDN) and raw numbers always sit next to each chart.') ?>
 </p>
 
 <script type="application/json" id="report-chart-data"><?= json_encode($charts, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?></script>
@@ -501,13 +500,62 @@ $topDevice = $report['devices'][0] ?? null;
         var printBtn = document.getElementById('printBtn');
         var palette = ['#059669', '#0ea5e9', '#8b5cf6', '#f59e0b', '#ef4444', '#14b8a6', '#6366f1', '#64748b'];
 
+        var sheetHtml = function (svg) {
+            return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + document.title + '</title>' +
+                '<style>@page{size:A4 portrait;margin:0}html,body{margin:0;padding:0;background:#fff}' +
+                'img{display:block;width:100%;height:auto}</style></head><body>' +
+                '<img alt="Laporan" src="data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) + '"></body></html>';
+        };
+
+        var fetchSheet = function () {
+            return fetch(exportUrl, { credentials: 'same-origin' }).then(function (response) {
+                if (!response.ok) { throw new Error('HTTP ' + response.status); }
+                return response.text();
+            });
+        };
+
         if (printBtn) {
-            printBtn.addEventListener('click', function () { window.print(); });
+            printBtn.addEventListener('click', function () {
+                var original = printBtn.textContent;
+                printBtn.disabled = true;
+                printBtn.textContent = <?= json_encode(t('Preparing…')) ?>;
+                fetchSheet().then(function (svg) {
+                    var frame = document.createElement('iframe');
+                    frame.setAttribute('aria-hidden', 'true');
+                    frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+                    document.body.appendChild(frame);
+                    var doc = frame.contentWindow.document;
+                    doc.open();
+                    doc.write(sheetHtml(svg));
+                    doc.close();
+                    frame.onload = function () {
+                        try {
+                            frame.contentWindow.focus();
+                            frame.contentWindow.print();
+                        } finally {
+                            setTimeout(function () { frame.remove(); }, 60000);
+                            printBtn.disabled = false;
+                            printBtn.textContent = original;
+                        }
+                    };
+                    setTimeout(function () {
+                        if (!frame.isConnected) { return; }
+                        try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch (e) {}
+                        setTimeout(function () { frame.remove(); }, 60000);
+                        printBtn.disabled = false;
+                        printBtn.textContent = original;
+                    }, 800);
+                }).catch(function () {
+                    window.open(exportUrl, '_blank');
+                    printBtn.disabled = false;
+                    printBtn.textContent = original;
+                });
+            });
         }
 
         if (el && window.Chart) {
             var data = JSON.parse(el.textContent);
-            var fmt = function (n) { return Number(n || 0).toLocaleString('id-ID'); };
+            var fmt = function (n) { return Number(n || 0).toLocaleString(<?= json_encode(I18n::locale() === 'id' ? 'id-ID' : 'en-US') ?>); };
             var tickColor = '#94a3b8';
             var gridColor = 'rgba(148, 163, 184, 0.22)';
 
@@ -610,12 +658,8 @@ $topDevice = $report['devices'][0] ?? null;
             jpgBtn.addEventListener('click', function () {
                 var original = jpgBtn.textContent;
                 jpgBtn.disabled = true;
-                jpgBtn.textContent = 'Menyiapkan…';
-                fetch(exportUrl, { credentials: 'same-origin' })
-                    .then(function (response) {
-                        if (!response.ok) { throw new Error('HTTP ' + response.status); }
-                        return response.text();
-                    })
+                jpgBtn.textContent = <?= json_encode(t('Preparing…')) ?>;
+                fetchSheet()
                     .then(function (svg) {
                         var blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
                         var url = URL.createObjectURL(blob);

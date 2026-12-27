@@ -28,7 +28,7 @@ $isActive = (string) $tenant['status'] === 'active';
 
 <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
     <div>
-        <a href="/admin/users" class="text-[11px] font-medium text-emerald-600 hover:text-emerald-700 dark:text-emerald-400">← Kembali ke daftar</a>
+        <a href="/admin/users" class="text-[11px] font-medium text-emerald-600 hover:text-emerald-700 dark:text-emerald-400">← Back to the list</a>
         <h1 class="mt-1 text-lg font-bold text-slate-900 dark:text-white">
             <?= Security::e((string) $tenant['name']) ?>
             <span class="ml-1 text-xs font-normal text-slate-400 dark:text-slate-500">#<?= (int) $tenant['id'] ?></span>
@@ -52,26 +52,26 @@ $isActive = (string) $tenant['status'] === 'active';
 
 <div class="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
     <div class="from-card p-4">
-        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Langganan</div>
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Subscription</div>
         <div class="mt-1 text-base font-bold capitalize text-slate-900 dark:text-white"><?= Security::e((string) $sub['plan_code']) ?></div>
         <div class="text-[11px] text-slate-500 dark:text-slate-400">
-            <?= Security::e((string) $sub['status']) ?> · berakhir <?= Security::e((string) ($sub['current_period_end'] ?? '—')) ?>
+            <?= Security::e((string) $sub['status']) ?> · ends <?= Security::e((string) ($sub['current_period_end'] ?? '—')) ?>
         </div>
     </div>
     <div class="from-card p-4">
-        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Kuota pageview</div>
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Pageview quota</div>
         <div class="mt-1 text-base font-bold tabular-nums text-slate-900 dark:text-white">
             <?= $num($usage['pageviews_count'] ?? 0) ?> <span class="text-xs font-normal text-slate-400">/ <?= $num($usage['quota_limit'] ?? 0) ?></span>
         </div>
-        <div class="text-[11px] text-slate-500 dark:text-slate-400">status kuota: <?= Security::e((string) ($usage['status'] ?? 'ok')) ?></div>
+        <div class="text-[11px] text-slate-500 dark:text-slate-400">quota status: <?= Security::e((string) ($usage['status'] ?? 'ok')) ?></div>
     </div>
     <div class="from-card p-4">
-        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Domain</div>
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Domains</div>
         <div class="mt-1 text-base font-bold tabular-nums text-slate-900 dark:text-white"><?= $num(count($detail['sites'])) ?></div>
-        <div class="text-[11px] text-slate-500 dark:text-slate-400">maks <?= (int) ($plan['max_sites'] ?? 0) === 0 ? 'tanpa batas' : (int) $plan['max_sites'] ?> · <?= $num(count($detail['api_keys'])) ?> API key</div>
+        <div class="text-[11px] text-slate-500 dark:text-slate-400">maks <?= (int) ($plan['max_sites'] ?? 0) === 0 ? 'unlimited' : (int) $plan['max_sites'] ?> · <?= $num(count($detail['api_keys'])) ?> API key</div>
     </div>
     <div class="from-card p-4">
-        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Total pembayaran lunas</div>
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Total paid</div>
         <div class="mt-1 text-base font-bold tabular-nums text-slate-900 dark:text-white">
             <?php
             $paidTotal = 0;
@@ -83,13 +83,13 @@ $isActive = (string) $tenant['status'] === 'active';
             echo $idr($paidTotal);
             ?>
         </div>
-        <div class="text-[11px] text-slate-500 dark:text-slate-400"><?= $num(count($detail['payments'])) ?> transaksi terakhir</div>
+        <div class="text-[11px] text-slate-500 dark:text-slate-400"><?= $num(count($detail['payments'])) ?> recent transactions</div>
     </div>
 </div>
 
 <div class="mb-4 grid gap-4 lg:grid-cols-3">
     <div class="from-card p-4">
-        <h2 class="mb-2 text-sm font-semibold text-slate-900 dark:text-white">Status akun</h2>
+        <h2 class="mb-2 text-sm font-semibold text-slate-900 dark:text-white">Account status</h2>
         <p class="mb-3 text-[11px] text-slate-500 dark:text-slate-400">
             Menangguhkan akun langsung memblokir login, sesi berikutnya, dan mencabut seluruh API key.
         </p>
@@ -108,7 +108,7 @@ $isActive = (string) $tenant['status'] === 'active';
     </div>
 
     <div class="from-card p-4">
-        <h2 class="mb-2 text-sm font-semibold text-slate-900 dark:text-white">Paket langganan</h2>
+        <h2 class="mb-2 text-sm font-semibold text-slate-900 dark:text-white">Subscription plan</h2>
         <p class="mb-3 text-[11px] text-slate-500 dark:text-slate-400">
             Perubahan manual dipakai setelah verifikasi transfer/QRIS.
         </p>
@@ -119,12 +119,12 @@ $isActive = (string) $tenant['status'] === 'active';
                     <option value="<?= $planCode ?>" <?= (string) $tenant['plan_code'] === $planCode ? 'selected' : '' ?>><?= ucfirst($planCode) ?></option>
                 <?php endforeach; ?>
             </select>
-            <button type="submit" class="from-btn-primary py-1.5 text-xs">Simpan</button>
+            <button type="submit" class="from-btn-primary py-1.5 text-xs">Save</button>
         </form>
     </div>
 
     <div class="from-card p-4">
-        <h2 class="mb-2 text-sm font-semibold text-slate-900 dark:text-white">Hak superadmin</h2>
+        <h2 class="mb-2 text-sm font-semibold text-slate-900 dark:text-white">Superadmin rights</h2>
         <p class="mb-3 text-[11px] text-slate-500 dark:text-slate-400">
             Beri akses ke konsol /admin. Minimal satu superadmin aktif harus tersisa.
         </p>
@@ -139,20 +139,20 @@ $isActive = (string) $tenant['status'] === 'active';
 </div>
 
 <div class="from-card mb-4 overflow-x-auto p-4">
-    <h2 class="mb-3 text-sm font-semibold text-slate-900 dark:text-white">Domain (<?= count($detail['sites']) ?>)</h2>
+    <h2 class="mb-3 text-sm font-semibold text-slate-900 dark:text-white">Domains (<?= count($detail['sites']) ?>)</h2>
     <table class="w-full text-left text-xs">
         <thead>
         <tr class="text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500">
             <th class="py-2 pr-3">Domain</th>
             <th class="py-2 pr-3">Status</th>
-            <th class="py-2 pr-3">Event total</th>
-            <th class="py-2 pr-3">Catatan arsip</th>
-            <th class="py-2">Aksi</th>
+            <th class="py-2 pr-3">Total events</th>
+            <th class="py-2 pr-3">Archive note</th>
+            <th class="py-2">Action</th>
         </tr>
         </thead>
         <tbody class="divide-y divide-slate-100 dark:divide-slate-800/70">
         <?php if ($detail['sites'] === []): ?>
-            <tr><td colspan="5" class="py-5 text-center text-slate-500 dark:text-slate-400">Tenant ini belum mendaftarkan domain.</td></tr>
+            <tr><td colspan="5" class="py-5 text-center text-slate-500 dark:text-slate-400">This tenant has not registered any domain.</td></tr>
         <?php endif; ?>
         <?php foreach ($detail['sites'] as $site): ?>
             <?php $locked = (int) $site['is_locked'] === 1; ?>
@@ -160,11 +160,11 @@ $isActive = (string) $tenant['status'] === 'active';
                 <td class="py-2.5 pr-3 font-medium text-slate-900 dark:text-white"><?= Security::e((string) $site['domain']) ?></td>
                 <td class="py-2.5 pr-3">
                     <?php if ($locked): ?>
-                        <span class="from-badge bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">terkunci</span>
+                        <span class="from-badge bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">locked</span>
                     <?php elseif ((int) $site['is_active'] === 1): ?>
-                        <span class="from-badge bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">aktif</span>
+                        <span class="from-badge bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">active</span>
                     <?php else: ?>
-                        <span class="from-badge bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">nonaktif</span>
+                        <span class="from-badge bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">inactive</span>
                     <?php endif; ?>
                 </td>
                 <td class="py-2.5 pr-3 tabular-nums"><?= $num($site['events_total']) ?></td>
@@ -173,13 +173,13 @@ $isActive = (string) $tenant['status'] === 'active';
                     <?php if ($locked): ?>
                         <form method="post" action="/admin/sites/<?= (int) $site['id'] ?>/unlock" class="inline">
                             <input type="hidden" name="_csrf" value="<?= Security::e($csrfToken) ?>">
-                            <button type="submit" class="from-btn-secondary py-1 text-[11px]">Buka kunci</button>
+                            <button type="submit" class="from-btn-secondary py-1 text-[11px]">Unlock</button>
                         </form>
                     <?php else: ?>
                         <form method="post" action="/admin/sites/<?= (int) $site['id'] ?>/lock" class="inline-flex items-center gap-1">
                             <input type="hidden" name="_csrf" value="<?= Security::e($csrfToken) ?>">
-                            <input type="text" name="reason" maxlength="180" placeholder="alasan" class="from-input py-1 text-[11px]">
-                            <button type="submit" class="from-btn-danger py-1 text-[11px]">Kunci</button>
+                            <input type="text" name="reason" maxlength="180" placeholder="reason" class="from-input py-1 text-[11px]">
+                            <button type="submit" class="from-btn-danger py-1 text-[11px]">Lock</button>
                         </form>
                     <?php endif; ?>
                 </td>
@@ -191,14 +191,14 @@ $isActive = (string) $tenant['status'] === 'active';
 
 <div class="grid gap-4 lg:grid-cols-2">
     <div class="from-card overflow-x-auto p-4">
-        <h2 class="mb-3 text-sm font-semibold text-slate-900 dark:text-white">Pembayaran terakhir</h2>
+        <h2 class="mb-3 text-sm font-semibold text-slate-900 dark:text-white">Latest payments</h2>
         <table class="w-full text-left text-xs">
             <thead>
             <tr class="text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                <th class="py-2 pr-3">Referensi</th>
-                <th class="py-2 pr-3">Nominal</th>
+                <th class="py-2 pr-3">Reference</th>
+                <th class="py-2 pr-3">Amount</th>
                 <th class="py-2 pr-3">Status</th>
-                <th class="py-2">Tanggal</th>
+                <th class="py-2">Date</th>
             </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 dark:divide-slate-800/70">
@@ -224,18 +224,18 @@ $isActive = (string) $tenant['status'] === 'active';
     </div>
 
     <div class="from-card overflow-x-auto p-4">
-        <h2 class="mb-3 text-sm font-semibold text-slate-900 dark:text-white">Audit terakhir</h2>
+        <h2 class="mb-3 text-sm font-semibold text-slate-900 dark:text-white">Latest audit</h2>
         <table class="w-full text-left text-xs">
             <thead>
             <tr class="text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                <th class="py-2 pr-3">Aksi</th>
+                <th class="py-2 pr-3">Action</th>
                 <th class="py-2 pr-3">IP</th>
-                <th class="py-2">Waktu</th>
+                <th class="py-2">Time</th>
             </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 dark:divide-slate-800/70">
             <?php if ($detail['audit'] === []): ?>
-                <tr><td colspan="3" class="py-5 text-center text-slate-500 dark:text-slate-400">Belum ada aktivitas.</td></tr>
+                <tr><td colspan="3" class="py-5 text-center text-slate-500 dark:text-slate-400">No activity yet.</td></tr>
             <?php endif; ?>
             <?php foreach ($detail['audit'] as $entry): ?>
                 <tr>

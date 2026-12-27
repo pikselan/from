@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace From\Services;
 
 use From\Core\Config;
+use From\Core\I18n;
 use From\Core\Database;
 use From\Core\Logger;
 
@@ -136,7 +137,7 @@ final class MailService
         switch ((string) $cfg['transport']) {
             case 'mail':
                 if (!function_exists('mail')) {
-                    return [false, 'mail() tidak tersedia'];
+                    return [false, I18n::t('mail() is not available')];
                 }
                 $headers = [
                     'From: ' . self::encodeHeader($fromName) . ' <' . $from . '>',
@@ -145,14 +146,14 @@ final class MailService
                     'X-Mailer: FromAnalytics/2.0',
                 ];
                 $ok = @mail($to, self::encodeHeader($subject), $body, implode("\r\n", $headers));
-                Logger::info('mail', 'Email dispatched via mail()', ['to' => $to, 'ok' => $ok]);
-                return [$ok, $ok ? null : 'mail() gagal'];
+                Logger::info('mail', I18n::t('Email dispatched via mail()'), ['to' => $to, 'ok' => $ok]);
+                return [$ok, $ok ? null : I18n::t('mail() failed')];
 
             case 'smtp':
                 return self::smtpDeliver($cfg, $from, $fromName, $to, $subject, $body);
 
             default:
-                Logger::info('mail', 'Email ditulis ke transport log', [
+                Logger::info('mail', I18n::t('Email written to the transport log'), [
                     'to' => $to,
                     'subject' => $subject,
                     'preview' => mb_substr($body, 0, 300),
@@ -170,7 +171,7 @@ final class MailService
         $host = (string) $cfg['host'];
         $port = (int) $cfg['port'];
         if ($host === '' || $port <= 0) {
-            return [false, 'SMTP host/port belum diisi'];
+            return [false, I18n::t('SMTP host/port not configured')];
         }
         $secure = (string) $cfg['secure'];
         $prefix = $secure === 'ssl' ? 'ssl://' : 'tcp://';

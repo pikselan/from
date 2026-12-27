@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use From\Core\Brand;
+use From\Core\I18n;
 use From\Core\Security;
 use From\Services\NotificationService;
 use From\Services\SettingsService;
@@ -31,19 +32,19 @@ $selfExcluded = (int) ($user['self_excluded'] ?? 0) === 1;
 $siteIdParam = $activeSite !== null ? (int) $activeSite['id'] : 0;
 
 $navItems = [
-    'analytics' => ['label' => 'Web Analytics', 'href' => '/app', 'icon' => 'chart'],
-    'seo' => ['label' => 'SEO Diagnostic Lite', 'href' => '/app/seo', 'icon' => 'search'],
-    'security' => ['label' => 'Security & TLS Hygiene', 'href' => '/app/security', 'icon' => 'shield'],
-    'uptime' => ['label' => 'Uptime & Latency Monitoring', 'href' => '/app/uptime', 'icon' => 'activity'],
-    'reports' => ['label' => 'Automated Reporting', 'href' => '/app/reports', 'icon' => 'report'],
-    'growth' => ['label' => 'Growth & Alert', 'href' => '/app/growth', 'icon' => 'chart'],
-    'sites' => ['label' => 'Domains & Snippet', 'href' => '/app/sites', 'icon' => 'globe'],
-    'billing' => ['label' => 'Billing & Kuota', 'href' => '/app/billing', 'icon' => 'card'],
-    'settings' => ['label' => 'Pengaturan & Tim', 'href' => '/app/settings', 'icon' => 'settings'],
+    'analytics' => ['label' => t('Web Analytics'), 'href' => '/app', 'icon' => 'chart'],
+    'seo' => ['label' => t('SEO Diagnostic Lite'), 'href' => '/app/seo', 'icon' => 'search'],
+    'security' => ['label' => t('Security & TLS Hygiene'), 'href' => '/app/security', 'icon' => 'shield'],
+    'uptime' => ['label' => t('Uptime & Latency Monitoring'), 'href' => '/app/uptime', 'icon' => 'activity'],
+    'reports' => ['label' => t('Automated Reporting'), 'href' => '/app/reports', 'icon' => 'report'],
+    'growth' => ['label' => t('Growth & Alerts'), 'href' => '/app/growth', 'icon' => 'chart'],
+    'sites' => ['label' => t('Domains & Snippet'), 'href' => '/app/sites', 'icon' => 'globe'],
+    'billing' => ['label' => t('Billing & Quota'), 'href' => '/app/billing', 'icon' => 'card'],
+    'settings' => ['label' => t('Settings & Team'), 'href' => '/app/settings', 'icon' => 'settings'],
 ];
 ?>
 <!DOCTYPE html>
-<html lang="id" class="h-full">
+<html lang="<?= I18n::htmlLang() ?>" class="h-full">
 <head>
     <meta charset="UTF-8">
     <link rel="icon" href="/favicon.ico" sizes="32x32">
@@ -71,7 +72,7 @@ $navItems = [
     <div id="sidebarBackdrop" class="fixed inset-0 z-30 hidden bg-slate-900/50 backdrop-blur-sm lg:hidden"></div>
 
     <!-- Left Sidebar -->
-    <aside id="appSidebar" class="fixed inset-y-0 left-0 z-40 flex w-64 -translate-x-full flex-col border-r border-slate-200 bg-white transition-transform duration-200 dark:border-slate-800 dark:bg-[#0e1614] lg:static lg:translate-x-0">
+    <aside id="appSidebar" class="fixed inset-y-0 left-0 z-40 flex h-full w-64 -translate-x-full flex-col overflow-hidden border-r border-slate-200 bg-white transition-transform duration-200 dark:border-slate-800 dark:bg-[#0e1614] lg:sticky lg:top-0 lg:h-screen lg:translate-x-0">
         <!-- Brand -->
         <div class="flex h-16 items-center justify-between px-5 border-b border-slate-100 dark:border-slate-800/80">
             <a href="/app" class="flex items-center gap-2.5 group">
@@ -84,7 +85,7 @@ $navItems = [
                     <div class="text-[10px] font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Privacy Analytics</div>
                 </div>
             </a>
-            <button id="sidebarCloseBtn" type="button" class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 lg:hidden" aria-label="Tutup Menu">
+            <button id="sidebarCloseBtn" type="button" class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 lg:hidden" aria-label="<?= Security::e(t('Close menu')) ?>">
                 <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
             </button>
         </div>
@@ -92,14 +93,14 @@ $navItems = [
         <!-- Site Switcher -->
         <div class="px-3.5 pt-3.5 pb-2">
             <div class="flex items-center justify-between mb-1.5 px-1">
-                <label for="sidebarSiteSelect" class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Domain Aktif</label>
-                <a href="/app/sites?new=1" class="text-[11px] font-medium text-emerald-600 hover:text-emerald-700 dark:text-emerald-400">+ Tambah</a>
+                <label for="sidebarSiteSelect" class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500"><?= t('Active domain') ?></label>
+                <a href="/app/sites?new=1" class="text-[11px] font-medium text-emerald-600 hover:text-emerald-700 dark:text-emerald-400">+ <?= t('Add') ?></a>
             </div>
             <?php if ($sites !== []): ?>
                 <select id="sidebarSiteSelect" class="from-input py-1.5 text-xs font-medium">
                     <?php foreach ($sites as $s): ?>
                         <option value="<?= (int) $s['id'] ?>" <?= ($activeSite !== null && (int) $activeSite['id'] === (int) $s['id']) ? 'selected' : '' ?>>
-                            <?= Security::e($s['domain']) ?><?= !empty($s['is_locked']) ? ' [Terkunci]' : '' ?>
+                            <?= Security::e($s['domain']) ?><?= !empty($s['is_locked']) ? ' [' . t('Locked') . ']' : '' ?>
                         </option>
                     <?php endforeach; ?>
                 </select>
@@ -107,23 +108,23 @@ $navItems = [
                     <div class="mt-1.5 flex items-center justify-between px-1 text-[11px] text-slate-500 dark:text-slate-400">
                         <span class="truncate">TZ: <?= Security::e((string) $activeSite['timezone']) ?></span>
                         <?php if (!empty($activeSite['is_locked'])): ?>
-                            <span class="from-badge bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">Terkunci</span>
+                            <span class="from-badge bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300"><?= t('Locked') ?></span>
                         <?php else: ?>
                             <span class="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
-                                <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span> Aktif
+                                <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span> <?= t('Active') ?>
                             </span>
                         <?php endif; ?>
                     </div>
                 <?php endif; ?>
             <?php else: ?>
                 <a href="/app/sites?new=1" class="flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-emerald-400/70 bg-emerald-50/60 px-3 py-2 text-xs font-medium text-emerald-700 hover:bg-emerald-50 dark:border-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300">
-                    + Daftarkan Domain Pertama
+                    + <?= t('Register your first domain') ?>
                 </a>
             <?php endif; ?>
         </div>
 
         <!-- Main Navigation -->
-        <nav class="flex-1 space-y-1 overflow-y-auto px-3 py-2">
+        <nav class="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-2">
             <?php foreach ($navItems as $key => $item): ?>
                 <?php $isCurrent = $activeNav === $key; ?>
                 <a href="<?= Security::e($item['href']) ?>" class="group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition <?= $isCurrent ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white' ?>">
@@ -149,13 +150,25 @@ $navItems = [
             <?php endforeach; ?>
         </nav>
 
-        <!-- Quota Summary & Self-Exclusion Quick Toggle -->
-        <div class="border-t border-slate-100 p-3.5 space-y-3 dark:border-slate-800/80">
+            <!-- Language Switcher -->
+            <div class="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium dark:border-slate-800 dark:bg-slate-900">
+                <span class="text-slate-500 dark:text-slate-400"><?= t('Language') ?></span>
+                <span class="inline-flex overflow-hidden rounded-md border border-slate-200 dark:border-slate-700">
+                    <?php foreach (I18n::SUPPORTED as $locale): ?>
+                        <a href="<?= Security::e(I18n::switchUrl($locale)) ?>"
+                           lang="<?= Security::e($locale) ?>"
+                           class="px-2 py-0.5 <?= I18n::is($locale) ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950' : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800' ?>"><?= Security::e(I18n::shortLabel($locale)) ?></a>
+                    <?php endforeach; ?>
+                </span>
+            </div>
+
+            <!-- Quota Summary & Self-Exclusion Quick Toggle -->
+        <div class="shrink-0 border-t border-slate-100 p-3.5 space-y-3 dark:border-slate-800/80">
             <!-- Plan & Quota Mini Progress -->
             <div class="rounded-lg bg-slate-50 p-3 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800">
                 <div class="flex items-center justify-between text-xs mb-1.5">
-                    <span class="font-semibold text-slate-800 dark:text-slate-200">Paket <?= Security::e((string) $plan['name']) ?></span>
-                    <a href="/app/billing" class="font-medium text-emerald-600 hover:underline dark:text-emerald-400">Kelola</a>
+                    <span class="font-semibold text-slate-800 dark:text-slate-200"><?= t('Plan') ?> <?= Security::e((string) $plan['name']) ?></span>
+                    <a href="/app/billing" class="font-medium text-emerald-600 hover:underline dark:text-emerald-400"><?= t('Manage') ?></a>
                 </div>
                 <div class="h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
                     <div class="h-full rounded-full <?= $usagePct >= 100 ? 'bg-rose-500' : ($usagePct >= 80 ? 'bg-amber-500' : 'bg-emerald-500') ?>" style="width: <?= min(100, max(2, (float) $usagePct)) ?>%"></div>
@@ -170,7 +183,7 @@ $navItems = [
             <button id="selfExcludeToggleBtn" type="button" class="flex w-full items-center justify-between rounded-lg border px-3 py-2 text-xs font-medium transition <?= $selfExcluded ? 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400' ?>">
                 <span class="flex items-center gap-2">
                     <span class="h-2 w-2 rounded-full <?= $selfExcluded ? 'bg-amber-500' : 'bg-slate-300 dark:bg-slate-600' ?>"></span>
-                    <span id="selfExcludeLabel"><?= $selfExcluded ? 'Abaikan Kunjungan Saya: ON' : 'Abaikan Kunjungan Saya: OFF' ?></span>
+                    <span id="selfExcludeLabel"><?= $selfExcluded ? t('Exclude my visits: ON') : t('Exclude my visits: OFF') ?></span>
                 </span>
             </button>
 
@@ -182,7 +195,7 @@ $navItems = [
                 </div>
                 <form method="POST" action="/logout">
                     <input type="hidden" name="_csrf" value="<?= Security::e($csrfToken) ?>">
-                    <button type="submit" title="Keluar" class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-rose-600 dark:hover:bg-slate-800">
+                    <button type="submit" title="<?= Security::e(t('Sign out')) ?>" class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-rose-600 dark:hover:bg-slate-800">
                         <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
                     </button>
                 </form>
@@ -195,7 +208,7 @@ $navItems = [
         <!-- Top Header -->
         <header id="appHeader" class="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-slate-200 bg-white/90 px-4 backdrop-blur sm:px-6 dark:border-slate-800 dark:bg-[#0e1614]/90">
             <div class="flex items-center gap-3 min-w-0">
-                <button id="sidebarOpenBtn" type="button" class="rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 lg:hidden" aria-label="Buka Menu">
+                <button id="sidebarOpenBtn" type="button" class="rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 lg:hidden" aria-label="<?= Security::e(t('Open menu')) ?>">
                     <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
                 </button>
                 <div class="min-w-0">
@@ -216,24 +229,32 @@ $navItems = [
                             <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
                             <span class="relative inline-flex h-2 w-2 rounded-full bg-emerald-500"></span>
                         </span>
-                        <span><strong id="headerRealtimeCount" class="tabular-nums">0</strong> aktif (5m)</span>
+                        <span><strong id="headerRealtimeCount" class="tabular-nums">0</strong> <?= t('active (5m)') ?></span>
                     </div>
                 <?php endif; ?>
 
                 <a href="/demo" target="_blank" class="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800">
-                    <span>Uji Halaman Demo</span>
+                    <span><?= t('Live demo page') ?></span>
                     <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
                 </a>
 
+                <!-- Language Switcher -->
+                <div class="inline-flex overflow-hidden rounded-lg border border-slate-200 bg-white text-[11px] font-semibold dark:border-slate-700 dark:bg-slate-900" role="group" aria-label="<?= Security::e(t('Language')) ?>">
+                    <?php foreach (I18n::SUPPORTED as $locale): ?>
+                        <a href="<?= Security::e(I18n::switchUrl($locale)) ?>" lang="<?= Security::e($locale) ?>"
+                           class="px-2.5 py-1.5 <?= I18n::is($locale) ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950' : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800' ?>"><?= Security::e(I18n::shortLabel($locale)) ?></a>
+                    <?php endforeach; ?>
+                </div>
+
                 <!-- Theme Toggle -->
-                <button id="themeToggleBtn" type="button" title="Ganti Light / Dark Mode" class="rounded-lg border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800">
+                <button id="themeToggleBtn" type="button" title="<?= Security::e(t('Toggle light / dark mode')) ?>" class="rounded-lg border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800">
                     <svg class="h-4 w-4 hidden dark:block" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
                     <svg class="h-4 w-4 block dark:hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
                 </button>
 
                 <!-- Notification Bell -->
                 <div class="relative">
-                    <button id="notifBellBtn" type="button" class="relative rounded-lg border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800" aria-label="Notifikasi">
+                    <button id="notifBellBtn" type="button" class="relative rounded-lg border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800" aria-label="<?= Security::e(t('Notifications')) ?>">
                         <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v1.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
                         <?php if ($unreadCount > 0): ?>
                             <span id="notifBadge" class="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white"><?= $unreadCount > 9 ? '9+' : $unreadCount ?></span>
@@ -243,11 +264,11 @@ $navItems = [
                     </button>
                     <div id="notifDropdown" class="absolute right-0 mt-2 hidden w-80 sm:w-96 rounded-xl border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-[#111917] z-50">
                         <div class="flex items-center justify-between border-b border-slate-100 px-4 py-3 dark:border-slate-800">
-                            <span class="text-sm font-semibold text-slate-900 dark:text-white">Notifikasi & Peringatan</span>
-                            <button id="markAllReadBtn" type="button" class="text-xs font-medium text-emerald-600 hover:underline dark:text-emerald-400">Tandai dibaca</button>
+                            <span class="text-sm font-semibold text-slate-900 dark:text-white"><?= t('Notifications & alerts') ?></span>
+                            <button id="markAllReadBtn" type="button" class="text-xs font-medium text-emerald-600 hover:underline dark:text-emerald-400"><?= t('Mark all read') ?></button>
                         </div>
                         <div id="notifList" class="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
-                            <div class="p-4 text-center text-xs text-slate-500">Memuat notifikasi...</div>
+                            <div class="p-4 text-center text-xs text-slate-500"><?= t('Loading notifications...') ?></div>
                         </div>
                     </div>
                 </div>
@@ -259,28 +280,28 @@ $navItems = [
             <?php if (($usage['status'] ?? '') === 'grace'): ?>
                 <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800/80 dark:bg-amber-950/40 dark:text-amber-200">
                     <div>
-                        <strong>Grace Period Kuota Aktif (100% Tercapai):</strong>
-                        Pencatatan tetap berjalan hingga <span class="font-mono"><?= Security::e((string) ($usage['grace_ends_at'] ?? '-')) ?> UTC</span> sebelum dijeda otomatis. Upgrade paket sekarang untuk menaikkan batas bulanan.
+                        <strong><?= t('Quota grace period active (100% reached):') ?></strong>
+                        <?= t('Ingestion keeps running until') ?> <span class="font-mono"><?= Security::e((string) ($usage['grace_ends_at'] ?? '-')) ?> UTC</span> <?= t('UTC before automatic pause. Upgrade now to raise your monthly limit.') ?>
                     </div>
-                    <a href="/app/billing" class="from-btn-primary py-1.5 text-xs">Upgrade Paket</a>
+                    <a href="/app/billing" class="from-btn-primary py-1.5 text-xs"><?= t('Upgrade plan') ?></a>
                 </div>
             <?php elseif (($usage['status'] ?? '') === 'paused'): ?>
                 <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-900 dark:border-rose-800/80 dark:bg-rose-950/40 dark:text-rose-200">
                     <div>
-                        <strong>Pencatatan Baru Dijeda:</strong>
-                        Kuota bulanan & masa grace period telah habis. Data historis tetap dapat dilihat, namun event baru ditolak sementara.
+                        <strong><?= t('New ingestion paused:') ?></strong>
+                        <?= t('The monthly quota and grace period are exhausted. Historical data stays available, but new events are temporarily rejected.') ?>
                     </div>
-                    <a href="/app/billing" class="from-btn-primary py-1.5 text-xs">Upgrade & Aktifkan Kembali</a>
+                    <a href="/app/billing" class="from-btn-primary py-1.5 text-xs"><?= t('Upgrade & reactivate') ?></a>
                 </div>
             <?php endif; ?>
 
             <?php if (!empty($sub['downgrade_pending_selection'])): ?>
                 <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-300 bg-indigo-50 px-4 py-3 text-sm text-indigo-900 dark:border-indigo-800/80 dark:bg-indigo-950/40 dark:text-indigo-200">
                     <div>
-                        <strong>Penyesuaian Paket (Domain Berlebih Dikunci):</strong>
-                        Paket <?= Security::e((string) $plan['name']) ?> membatasi maksimal <strong><?= (int) $plan['max_domains'] ?> domain aktif</strong>. Silakan pilih domain mana yang ingin dipertahankan aktif dan mana yang diarsipkan.
+                        <strong><?= t('Plan adjustment (excess domains locked):') ?></strong>
+                        <?= t('Plan') ?> <?= Security::e((string) $plan['name']) ?> <?= t('allows at most :max active domains.', ['max' => (int) $plan['max_domains']]) ?> <?= t('Choose which domains stay active and which are archived.') ?>
                     </div>
-                    <a href="/app/billing#downgrade-picker" class="from-btn-secondary py-1.5 text-xs">Pilih Domain Aktif</a>
+                    <a href="/app/billing#downgrade-picker" class="from-btn-secondary py-1.5 text-xs"><?= t('Choose active domains') ?></a>
                 </div>
             <?php endif; ?>
         </div>

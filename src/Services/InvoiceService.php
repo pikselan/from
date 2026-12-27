@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace From\Services;
 
 use From\Core\Database;
+use From\Core\I18n;
 
 /**
  * InvoiceService — pembuat PDF invoice/faktur sederhana (PDF 1.4, font Helvetica
@@ -40,32 +41,32 @@ final class InvoiceService
         $status = strtoupper((string) $payment['status']);
         $lines = [
             [$appName, 20, 770, 16, 'B'],
-            ['Faktur pembayaran langganan', 20, 750, 10, ''],
+            [I18n::t('Subscription payment invoice'), 20, 750, 10, ''],
             ['', 20, 0, 0, ''],
-            ['Nomor invoice', 20, 710, 10, ''],
+            [I18n::t('Invoice number'), 20, 710, 10, ''],
             [self::number($payment), 150, 710, 10, 'B'],
-            ['Tanggal', 20, 694, 10, ''],
+            [I18n::t('Date'), 20, 694, 10, ''],
             [substr((string) $payment['created_at'], 0, 19) . ' UTC', 150, 694, 10, ''],
-            ['Status', 20, 678, 10, ''],
+            [I18n::t('Status'), 20, 678, 10, ''],
             [$status, 150, 678, 10, 'B'],
             ['', 20, 0, 0, ''],
-            ['Pelanggan', 20, 644, 10, 'B'],
+            [I18n::t('Customer'), 20, 644, 10, 'B'],
             [(string) $payment['customer_name'] . ' <' . (string) $payment['customer_email'] . '>', 20, 630, 10, ''],
             ['', 20, 0, 0, ''],
-            ['Paket', 20, 600, 10, 'B'],
+            [I18n::t('Plan'), 20, 600, 10, 'B'],
             [ucfirst((string) $payment['plan_code']), 20, 586, 10, ''],
-            ['Metode', 220, 600, 10, 'B'],
+            [I18n::t('Method'), 220, 600, 10, 'B'],
             [(string) ($payment['payment_method'] ?? '-'), 220, 586, 10, ''],
-            ['Referensi', 420, 600, 10, 'B'],
+            [I18n::t('Reference'), 420, 600, 10, 'B'],
             [(string) ($payment['reference_id'] ?? '-'), 420, 586, 10, ''],
             ['', 20, 0, 0, ''],
-            ['Jumlah', 20, 540, 12, 'B'],
+            [I18n::t('Amount'), 20, 540, 12, 'B'],
             [$currency . ' ' . $amount, 20, 520, 14, 'B'],
             ['', 20, 0, 0, ''],
-            ['Catatan', 20, 480, 9, ''],
+            [I18n::t('Notes'), 20, 480, 9, ''],
             [mb_substr((string) ($payment['notes'] ?? '-'), 0, 110), 20, 466, 9, ''],
             ['', 20, 0, 0, ''],
-            ['Dokumen dibuat otomatis oleh ' . $appName . ' — bukan bukti pajak resmi.', 20, 120, 8, ''],
+            [I18n::t('Document generated automatically by ') . $appName . I18n::t(' — not an official tax receipt.'), 20, 120, 8, ''],
             [SettingsService::appUrl(), 20, 106, 8, ''],
         ];
 

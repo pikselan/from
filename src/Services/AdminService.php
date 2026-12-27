@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace From\Services;
 
 use From\Core\Config;
+use From\Core\I18n;
 use From\Core\Database;
 
 /**
@@ -194,17 +195,17 @@ final class AdminService
     public static function setUserStatus(int $adminId, int $userId, string $status): array
     {
         if (!in_array($status, self::USER_STATUSES, true)) {
-            return ['ok' => false, 'error' => 'Status akun tidak dikenal.'];
+            return ['ok' => false, 'error' => I18n::t('Unknown account status.')];
         }
         $target = Database::fetchOne('SELECT id, email, status, is_admin FROM users WHERE id = ?', [$userId]);
         if ($target === null) {
-            return ['ok' => false, 'error' => 'Akun tidak ditemukan.'];
+            return ['ok' => false, 'error' => I18n::t('Account not found.')];
         }
         if ($userId === $adminId && $status !== 'active') {
-            return ['ok' => false, 'error' => 'Anda tidak dapat menonaktifkan akun sendiri.'];
+            return ['ok' => false, 'error' => I18n::t('You cannot deactivate your own account.')];
         }
         if ((int) $target['is_admin'] === 1 && $status !== 'active' && self::adminCount() <= 1) {
-            return ['ok' => false, 'error' => 'Minimal satu superadmin aktif harus tersisa.'];
+            return ['ok' => false, 'error' => I18n::t('At least one active superadmin must remain.')];
         }
         if ((string) $target['status'] === $status) {
             return ['ok' => true];
@@ -231,11 +232,11 @@ final class AdminService
     public static function setUserPlan(int $adminId, int $userId, string $plan): array
     {
         if (!in_array($plan, self::PLANS, true)) {
-            return ['ok' => false, 'error' => 'Paket tidak dikenal.'];
+            return ['ok' => false, 'error' => I18n::t('Unknown plan.')];
         }
         $target = Database::fetchOne('SELECT id, email, plan_code FROM users WHERE id = ?', [$userId]);
         if ($target === null) {
-            return ['ok' => false, 'error' => 'Akun tidak ditemukan.'];
+            return ['ok' => false, 'error' => I18n::t('Account not found.')];
         }
         if ((string) $target['plan_code'] === $plan) {
             return ['ok' => true];
@@ -260,13 +261,13 @@ final class AdminService
     {
         $target = Database::fetchOne('SELECT id, email, is_admin FROM users WHERE id = ?', [$userId]);
         if ($target === null) {
-            return ['ok' => false, 'error' => 'Akun tidak ditemukan.'];
+            return ['ok' => false, 'error' => I18n::t('Account not found.')];
         }
         if (!$grant && $userId === $adminId) {
-            return ['ok' => false, 'error' => 'Anda tidak dapat mencabut hak superadmin milik sendiri.'];
+            return ['ok' => false, 'error' => I18n::t('You cannot revoke your own superadmin rights.')];
         }
         if (!$grant && (int) $target['is_admin'] === 1 && self::adminCount() <= 1) {
-            return ['ok' => false, 'error' => 'Minimal satu superadmin aktif harus tersisa.'];
+            return ['ok' => false, 'error' => I18n::t('At least one active superadmin must remain.')];
         }
         if ((int) $target['is_admin'] === ($grant ? 1 : 0)) {
             return ['ok' => true];
@@ -336,11 +337,11 @@ final class AdminService
     {
         $site = Database::fetchOne('SELECT id, domain, is_locked FROM sites WHERE id = ?', [$siteId]);
         if ($site === null) {
-            return ['ok' => false, 'error' => 'Domain tidak ditemukan.'];
+            return ['ok' => false, 'error' => I18n::t('Domain not found.')];
         }
         $reason = trim($reason);
         if (mb_strlen($reason) > 180) {
-            return ['ok' => false, 'error' => 'Alasan maksimal 180 karakter.'];
+            return ['ok' => false, 'error' => I18n::t('The reason must be at most 180 characters.')];
         }
         if ((int) $site['is_locked'] === ($lock ? 1 : 0)) {
             return ['ok' => true];
@@ -378,22 +379,22 @@ final class AdminService
         $email = strtolower(trim((string) ($data['user_email'] ?? '')));
         $user = $email !== '' ? Database::fetchOne('SELECT id, email, plan_code FROM users WHERE email = ?', [$email]) : null;
         if ($user === null) {
-            return ['ok' => false, 'error' => 'Email tenant tidak ditemukan.'];
+            return ['ok' => false, 'error' => I18n::t('Tenant email not found.')];
         }
         $plan = strtolower(trim((string) ($data['plan_code'] ?? '')));
         if (!in_array($plan, self::PLANS, true)) {
-            return ['ok' => false, 'error' => 'Paket tidak dikenal.'];
+            return ['ok' => false, 'error' => I18n::t('Unknown plan.')];
         }
         $amount = (int) ($data['amount'] ?? 0);
         if ($amount < 0 || $amount > 1_000_000_000) {
-            return ['ok' => false, 'error' => 'Nominal tidak valid.'];
+            return ['ok' => false, 'error' => I18n::t('Invalid amount.')];
         }
         if ($amount === 0) {
             $amount = (int) (Config::plan($plan)['price_idr'] ?? 0);
         }
         $status = strtolower(trim((string) ($data['status'] ?? 'pending')));
         if (!in_array($status, ['pending', 'paid', 'failed'], true)) {
-            return ['ok' => false, 'error' => 'Status pembayaran tidak dikenal.'];
+            return ['ok' => false, 'error' => I18n::t('Unknown payment status.')];
         }
         $method = mb_substr(trim((string) ($data['payment_method'] ?? 'manual_transfer')), 0, 64) ?: 'manual_transfer';
         $notes = mb_substr(trim((string) ($data['notes'] ?? '')), 0, 250);
@@ -402,7 +403,7 @@ final class AdminService
             $reference = 'ADM-' . gmdate('Ymd') . '-' . strtoupper(bin2hex(random_bytes(4)));
         }
         if (Database::fetchOne('SELECT id FROM payment_logs WHERE reference_id = ?', [$reference]) !== null) {
-            return ['ok' => false, 'error' => 'Referensi pembayaran sudah dipakai.'];
+            return ['ok' => false, 'error' => I18n::t('That payment reference is already used.')];
         }
 
         $now = Database::nowUtc();
@@ -447,11 +448,11 @@ final class AdminService
     public static function setPaymentStatus(int $adminId, int $paymentId, string $status): array
     {
         if (!in_array($status, ['pending', 'paid', 'failed'], true)) {
-            return ['ok' => false, 'error' => 'Status pembayaran tidak dikenal.'];
+            return ['ok' => false, 'error' => I18n::t('Unknown payment status.')];
         }
         $payment = Database::fetchOne('SELECT * FROM payment_logs WHERE id = ?', [$paymentId]);
         if ($payment === null) {
-            return ['ok' => false, 'error' => 'Pembayaran tidak ditemukan.'];
+            return ['ok' => false, 'error' => I18n::t('Payment not found.')];
         }
         if ((string) $payment['status'] === $status) {
             return ['ok' => true];
@@ -473,8 +474,8 @@ final class AdminService
                 null,
                 'payment_verified',
                 'success',
-                'Pembayaran terverifikasi',
-                'Pembayaran ' . (string) $payment['reference_id'] . ' telah diverifikasi. Paket ' . ucfirst($planCode) . ' aktif.'
+                I18n::t('Payment verified'),
+                I18n::t('Payment ') . (string) $payment['reference_id'] . I18n::t(' has been verified. The ') . ucfirst($planCode) . ' aktif.'
             );
         }
 

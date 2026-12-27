@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace From\Services;
 
 use From\Core\Config;
+use From\Core\I18n;
 use From\Core\Crypto;
 use From\Core\Database;
 
@@ -12,7 +13,7 @@ use From\Core\Database;
  * SettingsService — konfigurasi aplikasi yang dapat diubah dari antarmuka /admin/settings.
  *
  * Nilai di database menimpa default dari config/config.php + .env. Rahasia
- * (API key gateway, webhook secret, password SMTP) disimpan terenkripsi AES-256-GCM
+ * (Gateway API key, webhook secret, password SMTP) disimpan terenkripsi AES-256-GCM
  * dan tidak pernah dikirim balik ke browser dalam bentuk plaintext.
  */
 final class SettingsService
@@ -25,67 +26,67 @@ final class SettingsService
      */
     public const SCHEMA = [
         // Branding
-        'branding.app_name' => ['branding', 'Nama aplikasi', 'text', 'From', 'Muncul di judul halaman, email, dan laporan.'],
-        'branding.app_url' => ['branding', 'URL aplikasi', 'url', '', 'Dasar URL untuk snippet tracker, share link, dan webhook. Kosongkan untuk memakai APP_URL dari .env.'],
-        'branding.support_email' => ['branding', 'Email dukungan', 'email', '', 'Ditampilkan pada halaman billing & email notifikasi.'],
-        'branding.tagline' => ['branding', 'Tagline', 'text', 'From raw data to clear reports.', 'Tampil di landing, sidebar, dan laporan.'],
-        'branding.meta_description' => ['branding', 'Meta description', 'textarea', 'From — Web Analytics & Monitoring. Privacy-first multi-tenant web analytics, SEO diagnostic lite, security header & TLS hygiene, uptime/latency monitoring, and automated reporting. From raw data to clear reports.', 'Dipakai pada <meta name="description"> halaman publik.'],
+        'branding.app_name' => ['branding', 'Application name', 'text', 'From', 'Shown in page titles, emails, and reports.'],
+        'branding.app_url' => ['branding', 'Application URL', 'url', '', 'Base URL for the tracker snippet, share links, and webhooks. Leave empty to use APP_URL from .env.'],
+        'branding.support_email' => ['branding', 'Support email', 'email', '', 'Shown on the billing page and in notification emails.'],
+        'branding.tagline' => ['branding', 'Tagline', 'text', 'From raw data to clear reports.', 'Shown on the landing page, sidebar, and reports.'],
+        'branding.meta_description' => ['branding', 'Meta description', 'textarea', 'From — Web Analytics & Monitoring. Privacy-first multi-tenant web analytics, SEO diagnostic lite, security header & TLS hygiene, uptime/latency monitoring, and automated reporting. From raw data to clear reports.', 'Used for the <meta name="description"> of public pages.'],
 
-        // Pembayaran
-        'payment.enabled' => ['payment', 'Aktifkan pembayaran manual', 'bool', '1', 'Jika dimatikan, tenant tidak bisa mengajukan konfirmasi transfer.'],
-        'payment.provider' => ['payment', 'Gateway pembayaran', 'select', 'manual', 'manual = verifikasi oleh admin; lainnya memakai webhook gateway.'],
-        'payment.merchant_id' => ['payment', 'Merchant / Store ID', 'text', '', 'ID merchant pada gateway.'],
-        'payment.api_key' => ['payment', 'API key gateway', 'password', '', 'Disimpan terenkripsi AES-256-GCM.'],
-        'payment.webhook_secret' => ['payment', 'Webhook secret', 'password', '', 'Dipakai untuk verifikasi tanda tangan HMAC webhook billing.'],
-        'payment.bank_name' => ['payment', 'Nama bank', 'text', '', 'Contoh: BCA, Mandiri, BRI.'],
-        'payment.bank_account_number' => ['payment', 'Nomor rekening', 'text', '', 'Ditampilkan ke tenant saat checkout manual.'],
-        'payment.bank_account_name' => ['payment', 'Atas nama', 'text', '', 'Nama pemilik rekening.'],
-        'payment.qris_image_url' => ['payment', 'URL gambar QRIS', 'url', '', 'Opsional, mis. /assets/img/qris.png.'],
-        'payment.currency' => ['payment', 'Mata uang', 'text', 'IDR', 'Kode mata uang yang ditampilkan.'],
-        'payment.instructions' => ['payment', 'Instruksi pembayaran', 'textarea', '', 'Tampil di halaman Billing setelah tenant memilih paket.'],
-        'payment.auto_activate_on_paid' => ['payment', 'Aktifkan paket otomatis saat lunas', 'bool', '1', 'Saat admin menandai pembayaran lunas, paket tenant langsung berubah.'],
+        // Payments
+        'payment.enabled' => ['payment', 'Enable manual payments', 'bool', '1', 'When off, tenants cannot submit transfer confirmations.'],
+        'payment.provider' => ['payment', 'Payment gateway', 'select', 'manual', 'manual = verified by an admin; others use gateway webhooks.'],
+        'payment.merchant_id' => ['payment', 'Merchant / Store ID', 'text', '', 'Merchant ID on the gateway.'],
+        'payment.api_key' => ['payment', 'Gateway API key', 'password', '', 'Stored encrypted with AES-256-GCM.'],
+        'payment.webhook_secret' => ['payment', 'Webhook secret', 'password', '', 'Used to verify the HMAC signature of billing webhooks.'],
+        'payment.bank_name' => ['payment', 'Bank name', 'text', '', 'Example: BCA, Mandiri, BRI.'],
+        'payment.bank_account_number' => ['payment', 'Account number', 'text', '', 'Shown to tenants during manual checkout.'],
+        'payment.bank_account_name' => ['payment', 'Account holder', 'text', '', 'Name of the account owner.'],
+        'payment.qris_image_url' => ['payment', 'QRIS image URL', 'url', '', 'Optional, e.g. /assets/img/qris.png.'],
+        'payment.currency' => ['payment', 'Currency', 'text', 'IDR', 'Currency code shown in the UI.'],
+        'payment.instructions' => ['payment', 'Payment instructions', 'textarea', '', 'Shown on the Billing page after a tenant picks a plan.'],
+        'payment.auto_activate_on_paid' => ['payment', 'Auto-activate plan when paid', 'bool', '1', 'When an admin marks a payment as paid, the tenant plan switches immediately.'],
 
         // Analitik
-        'analytics.record_bots' => ['analytics', 'Catat kunjungan bot/crawler', 'bool', '1', 'Bot tetap dicatat (tanpa memakai kuota pageview) agar muncul di laporan robot.'],
-        'analytics.report_default_range' => ['analytics', 'Rentang laporan default', 'select', '7d', 'Nilai awal filter tanggal dashboard.'],
-        'analytics.retention_note' => ['analytics', 'Catatan retensi data', 'text', '', 'Ditampilkan di halaman laporan, mis. "Raw event 30 hari, rollup 2 tahun".'],
+        'analytics.record_bots' => ['analytics', 'Record bot/crawler hits', 'bool', '1', 'Bots are still recorded (without using pageview quota) so they appear in the robots report.'],
+        'analytics.report_default_range' => ['analytics', 'Default report range', 'select', '7d', 'Initial value of the dashboard date filter.'],
+        'analytics.retention_note' => ['analytics', 'Data retention note', 'text', '', 'Shown on the reports page, e.g. "Raw events 30 days, rollups 2 years".'],
 
         // Notifikasi
-        'notifications.email_from' => ['notifications', 'Email pengirim', 'email', '', 'Alamat From untuk email notifikasi & digest.'],
-        'notifications.digest_enabled' => ['notifications', 'Aktifkan digest email', 'bool', '1', 'Digest harian/mingguan sesuai pilihan tenant.'],
-        'notifications.slack_webhook' => ['notifications', 'Slack webhook URL', 'password', '', 'Incoming webhook Slack untuk broadcast alert (opsional).'],
-        'notifications.telegram_bot_token' => ['notifications', 'Telegram bot token', 'password', '', 'Token bot dari @BotFather (opsional).'],
-        'notifications.telegram_chat_id' => ['notifications', 'Telegram chat ID', 'text', '', 'Chat/grup tujuan broadcast Telegram.'],
-        'payment.midtrans_server_key' => ['payment', 'Midtrans server key', 'password', '', 'Dipakai untuk membuat transaksi Snap & verifikasi signature webhook.'],
-        'payment.midtrans_is_production' => ['payment', 'Midtrans mode produksi', 'bool', '0', 'Matikan untuk sandbox.'],
-        'notifications.webhook_retries' => ['notifications', 'Percobaan ulang webhook', 'number', '3', 'Jumlah percobaan kirim ulang webhook alert.'],
+        'notifications.email_from' => ['notifications', 'Sender email', 'email', '', 'From address for notification emails & digests.'],
+        'notifications.digest_enabled' => ['notifications', 'Enable email digest', 'bool', '1', 'Daily/weekly digest according to each tenant choice.'],
+        'notifications.slack_webhook' => ['notifications', 'Slack webhook URL', 'password', '', 'Slack incoming webhook for alert broadcasts (optional).'],
+        'notifications.telegram_bot_token' => ['notifications', 'Telegram bot token', 'password', '', 'Bot token from @BotFather (optional).'],
+        'notifications.telegram_chat_id' => ['notifications', 'Telegram chat ID', 'text', '', 'Target chat/group for Telegram broadcasts.'],
+        'payment.midtrans_server_key' => ['payment', 'Midtrans server key', 'password', '', 'Used to create Snap transactions & verify webhook signatures.'],
+        'payment.midtrans_is_production' => ['payment', 'Midtrans production mode', 'bool', '0', 'Turn off for sandbox.'],
+        'notifications.webhook_retries' => ['notifications', 'Webhook retries', 'number', '3', 'Number of retries when sending alert webhooks.'],
 
         // Email & verifikasi
-        'email.transport' => ['email', 'Transport email', 'select', 'log', 'log = tulis ke file log (default aman), mail = fungsi mail() PHP, smtp = koneksi SMTP langsung.'],
-        'email.from_address' => ['email', 'Email pengirim', 'email', '', 'Alamat From untuk verifikasi akun, reset password, dan notifikasi billing.'],
-        'email.from_name' => ['email', 'Nama pengirim', 'text', '', 'Nama tampilan pada header From.'],
-        'email.smtp_host' => ['email', 'SMTP host', 'text', '', 'Contoh: smtp.gmail.com atau mail.domainanda.com.'],
-        'email.smtp_port' => ['email', 'SMTP port', 'number', '587', '587 untuk STARTTLS, 465 untuk SSL.'],
-        'email.smtp_username' => ['email', 'SMTP username', 'text', '', 'Biasanya alamat email penuh.'],
-        'email.smtp_password' => ['email', 'SMTP password', 'password', '', 'Disimpan terenkripsi AES-256-GCM.'],
-        'email.smtp_secure' => ['email', 'Keamanan SMTP', 'select', 'tls', 'tls = STARTTLS, ssl = koneksi TLS langsung, none = tanpa enkripsi (tidak disarankan).'],
-        'email.require_verification' => ['email', 'Wajib verifikasi email', 'bool', '0', 'Bila aktif, akun baru harus mengklik tautan verifikasi sebelum bisa masuk.']
+        'email.transport' => ['email', 'Email transport', 'select', 'log', 'log = write to the log file (safe default), mail = PHP mail(), smtp = direct SMTP connection.'],
+        'email.from_address' => ['email', 'Sender email', 'email', '', 'From address for account verification, password resets, and billing notifications.'],
+        'email.from_name' => ['email', 'Sender name', 'text', '', 'Display name in the From header.'],
+        'email.smtp_host' => ['email', 'SMTP host', 'text', '', 'Example: smtp.gmail.com or mail.yourdomain.com.'],
+        'email.smtp_port' => ['email', 'SMTP port', 'number', '587', '587 for STARTTLS, 465 for SSL.'],
+        'email.smtp_username' => ['email', 'SMTP username', 'text', '', 'Usually the full email address.'],
+        'email.smtp_password' => ['email', 'SMTP password', 'password', '', 'Stored encrypted with AES-256-GCM.'],
+        'email.smtp_secure' => ['email', 'SMTP security', 'select', 'tls', 'tls = STARTTLS, ssl = direct TLS, none = no encryption (not recommended).'],
+        'email.require_verification' => ['email', 'Require email verification', 'bool', '0', 'When on, new accounts must click the verification link before signing in.']
 ,
         // Operasional
-        'ops.raw_events_retention_days' => ['ops', 'Retensi data mentah (hari)', 'number', '90', 'Batas maksimum penyimpanan raw_events & web vitals; cron membersihkan data lebih lama.'],
-        'ops.alert_rules_enabled' => ['ops', 'Aktifkan aturan alert kustom', 'bool', '1', 'Menonaktifkan evaluasi aturan alert pada cron tanpa menghapus aturannya.'],
+        'ops.raw_events_retention_days' => ['ops', 'Raw data retention (days)', 'number', '90', 'Maximum storage for raw_events & web vitals; cron purges older data.'],
+        'ops.alert_rules_enabled' => ['ops', 'Enable custom alert rules', 'bool', '1', 'Skips alert-rule evaluation in cron without deleting the rules.'],
 
-        // Keamanan
-        'security.admin_ip_allowlist' => ['security', 'IP allowlist panel admin', 'text', '', 'Daftar IP/CIDR dipisah koma. Kosong = semua IP diizinkan.'],
-        'security.session_samesite' => ['security', 'SameSite cookie sesi', 'select', 'Lax', 'Lax untuk produksi; None dibutuhkan bila dashboard di-embed cross-site.'],
+        // Security
+        'security.admin_ip_allowlist' => ['security', 'Admin panel IP allowlist', 'text', '', 'Comma-separated IP/CIDR list. Empty = all IPs allowed.'],
+        'security.session_samesite' => ['security', 'Session cookie SameSite', 'select', 'Lax', 'Lax for production; None is required when the dashboard is embedded cross-site.'],
     ];
 
     private const SELECT_OPTIONS = [
-        'payment.provider' => ['manual' => 'Manual (verifikasi admin)', 'midtrans' => 'Midtrans', 'xendit' => 'Xendit', 'tripay' => 'Tripay', 'custom' => 'Custom gateway'],
-        'analytics.report_default_range' => ['7d' => '7 hari', '30d' => '30 hari', 'today' => 'Hari ini'],
-        'security.session_samesite' => ['Lax' => 'Lax (default produksi)', 'None' => 'None (iframe cross-site)', 'Strict' => 'Strict'],
-        'email.transport' => ['log' => 'Log file (default, tanpa SMTP)', 'mail' => 'mail() PHP', 'smtp' => 'SMTP langsung'],
-        'email.smtp_secure' => ['tls' => 'STARTTLS (587)', 'ssl' => 'SSL/TLS (465)', 'none' => 'Tanpa enkripsi'],
+        'payment.provider' => ['manual' => 'Manual (admin verified)', 'midtrans' => 'Midtrans', 'xendit' => 'Xendit', 'tripay' => 'Tripay', 'custom' => 'Custom gateway'],
+        'analytics.report_default_range' => ['7d' => '7 days', '30d' => '30 days', 'today' => 'Today'],
+        'security.session_samesite' => ['Lax' => 'Lax (production default)', 'None' => 'None (cross-site iframe)', 'Strict' => 'Strict'],
+        'email.transport' => ['log' => 'Log file (default, no SMTP)', 'mail' => 'mail() PHP', 'smtp' => 'Direct SMTP'],
+        'email.smtp_secure' => ['tls' => 'STARTTLS (587)', 'ssl' => 'SSL/TLS (465)', 'none' => 'No encryption'],
     ];
 
     /** @var array<string, string>|null */
@@ -233,12 +234,12 @@ final class SettingsService
         $groups = [];
         foreach (self::SCHEMA as $key => $meta) {
             $groups[(string) $meta[0]][$key] = [
-                'label' => $meta[1],
+                'label' => I18n::t((string) $meta[1]),
                 'type' => $meta[2],
                 'default' => $meta[3],
-                'help' => $meta[4],
+                'help' => I18n::t((string) $meta[4]),
                 'secret' => $meta[2] === 'password',
-                'options' => self::SELECT_OPTIONS[$key] ?? [],
+                'options' => array_map(static fn(string $label): string => I18n::t($label), self::SELECT_OPTIONS[$key] ?? []),
             ];
         }
         return $groups;

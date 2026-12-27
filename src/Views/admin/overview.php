@@ -11,12 +11,12 @@ $idr = static fn(int $n): string => 'Rp ' . number_format($n, 0, ',', '.');
 $num = static fn(int|string $n): string => number_format((int) $n, 0, ',', '.');
 
 $cards = [
-    ['label' => 'Total tenant', 'value' => $num($stats['users_total']), 'hint' => $num($stats['users_active']) . ' aktif · ' . $num($stats['users_suspended']) . ' ditangguhkan'],
-    ['label' => 'Tenant baru', 'value' => $num($stats['users_new_7d']), 'hint' => '7 hari terakhir · ' . $num($stats['users_new_30d']) . ' dalam 30 hari'],
-    ['label' => 'Domain terdaftar', 'value' => $num($stats['sites_total']), 'hint' => $num($stats['sites_active']) . ' aktif · ' . $num($stats['sites_locked']) . ' terkunci'],
-    ['label' => 'Pageview hari ini', 'value' => $num($stats['pageviews_today']), 'hint' => $num($stats['pageviews_7d']) . ' dalam 7 hari'],
-    ['label' => 'Pendapatan bulan ini', 'value' => $idr((int) $stats['revenue_month']), 'hint' => $num($stats['payments_pending']) . ' pembayaran menunggu'],
-    ['label' => 'Insiden uptime terbuka', 'value' => $num($stats['incidents_open']), 'hint' => $num($stats['checks_24h']) . ' cek dalam 24 jam'],
+    ['label' => 'Total tenants', 'value' => $num($stats['users_total']), 'hint' => $num($stats['users_active']) . ' active · ' . $num($stats['users_suspended']) . ' suspended'],
+    ['label' => 'New tenants', 'value' => $num($stats['users_new_7d']), 'hint' => 'last 7 days · ' . $num($stats['users_new_30d']) . ' in 30 days'],
+    ['label' => 'Registered domains', 'value' => $num($stats['sites_total']), 'hint' => $num($stats['sites_active']) . ' active · ' . $num($stats['sites_locked']) . ' locked'],
+    ['label' => 'Pageviews today', 'value' => $num($stats['pageviews_today']), 'hint' => $num($stats['pageviews_7d']) . ' in 7 days'],
+    ['label' => 'Revenue this month', 'value' => $idr((int) $stats['revenue_month']), 'hint' => $num($stats['payments_pending']) . ' pending payments'],
+    ['label' => 'Open uptime incidents', 'value' => $num($stats['incidents_open']), 'hint' => $num($stats['checks_24h']) . ' checks in 24h'],
 ];
 ?>
 
@@ -28,11 +28,11 @@ $cards = [
     </div>
 <?php endif; ?>
 
-<h1 class="mb-1 text-lg font-bold text-slate-900 dark:text-white">Ringkasan platform</h1>
+<h1 class="mb-1 text-lg font-bold text-slate-900 dark:text-white">Platform overview</h1>
 <p class="mb-5 text-xs text-slate-500 dark:text-slate-400">
-    Event terakhir: <?= Security::e((string) $stats['last_event_at']) ?> UTC ·
-    <?= $num($stats['share_links_active']) ?> share link aktif ·
-    <?= $num($stats['audits_24h']) ?> audit SEO/security dalam 24 jam
+    Last event: <?= Security::e((string) $stats['last_event_at']) ?> UTC ·
+    <?= $num($stats['share_links_active']) ?> active share links ·
+    <?= $num($stats['audits_24h']) ?> SEO/security audits in 24h
 </p>
 
 <div class="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -47,13 +47,13 @@ $cards = [
 
 <div class="grid gap-4 lg:grid-cols-2">
     <div class="from-card p-4">
-        <h2 class="mb-3 text-sm font-semibold text-slate-900 dark:text-white">Distribusi paket</h2>
+        <h2 class="mb-3 text-sm font-semibold text-slate-900 dark:text-white">Plan distribution</h2>
         <table class="w-full text-left text-xs">
             <thead>
             <tr class="text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                <th class="py-2 pr-3">Paket</th>
-                <th class="py-2 pr-3">Tenant</th>
-                <th class="py-2">Porsi</th>
+                <th class="py-2 pr-3">Plan</th>
+                <th class="py-2 pr-3">Tenants</th>
+                <th class="py-2">Share</th>
             </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 dark:divide-slate-800/70">
@@ -75,21 +75,21 @@ $cards = [
             </tbody>
         </table>
         <p class="mt-3 text-[11px] text-slate-500 dark:text-slate-400">
-            <?= $num($stats['admins']) ?> akun superadmin aktif.
+            <?= $num($stats['admins']) ?> active superadmin accounts.
         </p>
     </div>
 
     <div class="from-card p-4">
-        <h2 class="mb-3 text-sm font-semibold text-slate-900 dark:text-white">Kesehatan cron</h2>
+        <h2 class="mb-3 text-sm font-semibold text-slate-900 dark:text-white">Cron health</h2>
         <?php if ($stats['cron'] === []): ?>
-            <p class="text-xs text-slate-500 dark:text-slate-400">Belum ada catatan cron. Jalankan <code>php cron/run.php --module=all</code>.</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400">No cron records yet. Run <code>php cron/run.php --module=all</code>.</p>
         <?php else: ?>
             <table class="w-full text-left text-xs">
                 <thead>
                 <tr class="text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500">
                     <th class="py-2 pr-3">Task</th>
                     <th class="py-2 pr-3">Status</th>
-                    <th class="py-2">Terakhir jalan</th>
+                    <th class="py-2">Last run</th>
                 </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 dark:divide-slate-800/70">
@@ -114,8 +114,8 @@ $cards = [
 </div>
 
 <div class="mt-4 flex flex-wrap gap-2 text-xs">
-    <a href="/admin/users?status=suspended" class="from-btn-secondary">Tenant ditangguhkan</a>
-    <a href="/admin/sites?status=locked" class="from-btn-secondary">Domain terkunci</a>
-    <a href="/admin/payments?status=pending" class="from-btn-secondary">Pembayaran pending</a>
-    <a href="/admin/audit?q=admin." class="from-btn-secondary">Jejak aksi admin</a>
+    <a href="/admin/users?status=suspended" class="from-btn-secondary">Suspended tenants</a>
+    <a href="/admin/sites?status=locked" class="from-btn-secondary">Locked domains</a>
+    <a href="/admin/payments?status=pending" class="from-btn-secondary">Pending payments</a>
+    <a href="/admin/audit?q=admin." class="from-btn-secondary">Admin action trail</a>
 </div>

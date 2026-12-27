@@ -37,18 +37,18 @@ $query = static function (array $overrides = []) use ($filters): string {
 
 <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
     <div>
-        <h1 class="text-lg font-bold text-slate-900 dark:text-white">Pengguna &amp; tenant</h1>
-        <p class="text-xs text-slate-500 dark:text-slate-400"><?= $num($result['total']) ?> akun terdaftar · halaman <?= (int) $result['page'] ?> dari <?= (int) $result['pages'] ?></p>
+        <h1 class="text-lg font-bold text-slate-900 dark:text-white">Users &amp; tenants</h1>
+        <p class="text-xs text-slate-500 dark:text-slate-400"><?= $num($result['total']) ?> registered accounts · page <?= (int) $result['page'] ?> of <?= (int) $result['pages'] ?></p>
     </div>
     <form method="get" action="/admin/users" class="flex flex-wrap items-end gap-2">
         <div>
-            <label for="q" class="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Cari</label>
-            <input id="q" type="search" name="q" value="<?= Security::e($filters['q']) ?>" placeholder="email atau nama" class="from-input py-1.5 text-xs">
+            <label for="q" class="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Search</label>
+            <input id="q" type="search" name="q" value="<?= Security::e($filters['q']) ?>" placeholder="email or name" class="from-input py-1.5 text-xs">
         </div>
         <div>
-            <label for="plan" class="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Paket</label>
+            <label for="plan" class="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Plan</label>
             <select id="plan" name="plan" class="from-input py-1.5 text-xs">
-                <option value="">Semua</option>
+                <option value="">All</option>
                 <?php foreach (['free', 'starter', 'premium'] as $planCode): ?>
                     <option value="<?= $planCode ?>" <?= $filters['plan'] === $planCode ? 'selected' : '' ?>><?= ucfirst($planCode) ?></option>
                 <?php endforeach; ?>
@@ -57,13 +57,13 @@ $query = static function (array $overrides = []) use ($filters): string {
         <div>
             <label for="status" class="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Status</label>
             <select id="status" name="status" class="from-input py-1.5 text-xs">
-                <option value="">Semua</option>
+                <option value="">All</option>
                 <?php foreach (['active', 'suspended', 'pending'] as $statusCode): ?>
                     <option value="<?= $statusCode ?>" <?= $filters['status'] === $statusCode ? 'selected' : '' ?>><?= ucfirst($statusCode) ?></option>
                 <?php endforeach; ?>
             </select>
         </div>
-        <button type="submit" class="from-btn-primary py-1.5 text-xs">Terapkan</button>
+        <button type="submit" class="from-btn-primary py-1.5 text-xs">Apply</button>
         <a href="/admin/users" class="from-btn-secondary py-1.5 text-xs">Reset</a>
     </form>
 </div>
@@ -73,17 +73,17 @@ $query = static function (array $overrides = []) use ($filters): string {
         <thead>
         <tr class="text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500">
             <th class="py-2 pr-3">Tenant</th>
-            <th class="py-2 pr-3">Paket</th>
+            <th class="py-2 pr-3">Plan</th>
             <th class="py-2 pr-3">Status</th>
             <th class="py-2 pr-3">Domain</th>
-            <th class="py-2 pr-3">Event 7h</th>
-            <th class="py-2 pr-3">Login terakhir</th>
-            <th class="py-2 pr-3">Aksi</th>
+            <th class="py-2 pr-3">Events 7d</th>
+            <th class="py-2 pr-3">Last login</th>
+            <th class="py-2 pr-3">Action</th>
         </tr>
         </thead>
         <tbody class="divide-y divide-slate-100 dark:divide-slate-800/70">
         <?php if ($result['rows'] === []): ?>
-            <tr><td colspan="7" class="py-6 text-center text-slate-500 dark:text-slate-400">Tidak ada akun yang cocok dengan filter.</td></tr>
+            <tr><td colspan="7" class="py-6 text-center text-slate-500 dark:text-slate-400">No accounts match the filter.</td></tr>
         <?php endif; ?>
         <?php foreach ($result['rows'] as $row): ?>
             <tr>
@@ -104,25 +104,25 @@ $query = static function (array $overrides = []) use ($filters): string {
                 </td>
                 <td class="py-2.5 pr-3 tabular-nums">
                     <?= $num($row['sites_count']) ?><?php if ((int) $row['sites_locked'] > 0): ?>
-                        <span class="text-[11px] text-amber-600 dark:text-amber-400">(<?= $num($row['sites_locked']) ?> terkunci)</span>
+                        <span class="text-[11px] text-amber-600 dark:text-amber-400">(<?= $num($row['sites_locked']) ?> locked)</span>
                     <?php endif; ?>
                 </td>
                 <td class="py-2.5 pr-3 tabular-nums"><?= $num($row['events_7d']) ?></td>
                 <td class="py-2.5 pr-3 text-slate-500 dark:text-slate-400"><?= Security::e((string) ($row['last_login'] ?? '—')) ?></td>
                 <td class="py-2.5 pr-3">
                     <div class="flex items-center gap-1.5">
-                        <a href="/admin/users/<?= (int) $row['id'] ?>" class="from-btn-secondary py-1 text-[11px]">Detail</a>
+                        <a href="/admin/users/<?= (int) $row['id'] ?>" class="from-btn-secondary py-1 text-[11px]">Details</a>
                         <?php if ((string) $row['status'] === 'active'): ?>
                             <form method="post" action="/admin/users/<?= (int) $row['id'] ?>/status" class="inline">
                                 <input type="hidden" name="_csrf" value="<?= Security::e($csrfToken) ?>">
                                 <input type="hidden" name="status" value="suspended">
-                                <button type="submit" class="from-btn-danger py-1 text-[11px]">Tangguhkan</button>
+                                <button type="submit" class="from-btn-danger py-1 text-[11px]">Suspend</button>
                             </form>
                         <?php else: ?>
                             <form method="post" action="/admin/users/<?= (int) $row['id'] ?>/status" class="inline">
                                 <input type="hidden" name="_csrf" value="<?= Security::e($csrfToken) ?>">
                                 <input type="hidden" name="status" value="active">
-                                <button type="submit" class="from-btn-secondary py-1 text-[11px]">Aktifkan</button>
+                                <button type="submit" class="from-btn-secondary py-1 text-[11px]">Activate</button>
                             </form>
                         <?php endif; ?>
                     </div>
@@ -136,11 +136,11 @@ $query = static function (array $overrides = []) use ($filters): string {
 <?php if ($result['pages'] > 1): ?>
     <div class="mt-4 flex items-center gap-2 text-xs">
         <?php if ($result['page'] > 1): ?>
-            <a href="/admin/users<?= Security::e($query(['page' => $result['page'] - 1])) ?>" class="from-btn-secondary py-1">← Sebelumnya</a>
+            <a href="/admin/users<?= Security::e($query(['page' => $result['page'] - 1])) ?>" class="from-btn-secondary py-1">← Previous</a>
         <?php endif; ?>
-        <span class="text-slate-500 dark:text-slate-400">Halaman <?= (int) $result['page'] ?> / <?= (int) $result['pages'] ?></span>
+        <span class="text-slate-500 dark:text-slate-400">Page <?= (int) $result['page'] ?> / <?= (int) $result['pages'] ?></span>
         <?php if ($result['page'] < $result['pages']): ?>
-            <a href="/admin/users<?= Security::e($query(['page' => $result['page'] + 1])) ?>" class="from-btn-secondary py-1">Berikutnya →</a>
+            <a href="/admin/users<?= Security::e($query(['page' => $result['page'] + 1])) ?>" class="from-btn-secondary py-1">Next →</a>
         <?php endif; ?>
     </div>
 <?php endif; ?>

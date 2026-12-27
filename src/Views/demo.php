@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use From\Core\Brand;
+use From\Core\I18n;
 use From\Core\Security;
 use From\Services\SettingsService;
 
@@ -17,7 +18,7 @@ $csrfToken = Security::csrfToken();
 $isLoggedIn = !empty($_SESSION['user_id']);
 ?>
 <!DOCTYPE html>
-<html lang="id" class="h-full">
+<html lang="<?= I18n::htmlLang() ?>" class="h-full">
 <head>
     <meta charset="UTF-8">
     <link rel="icon" href="/favicon.ico" sizes="32x32">
@@ -25,7 +26,7 @@ $isLoggedIn = !empty($_SESSION['user_id']);
     <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= Security::e(Brand::title('Live Tracking Tester')) ?></title>
+    <title><?= Security::e(Brand::title(t('Live tracking tester'))) ?></title>
     <script>
         (function () {
             try {
@@ -41,7 +42,7 @@ $isLoggedIn = !empty($_SESSION['user_id']);
         <script defer data-site-id="<?= Security::e($siteKey) ?>" src="/t.js"></script>
     <?php endif; ?>
 </head>
-<body class="min-h-full font-sans antialiased">
+<body class="min-h-full bg-slate-50 font-sans antialiased text-slate-900 dark:bg-[#0b1210] dark:text-slate-100">
     <header class="border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-[#0e1614]/90">
         <div class="mx-auto flex max-w-5xl items-center justify-between px-4 py-3.5 sm:px-6">
             <div class="flex items-center gap-3">
@@ -50,27 +51,48 @@ $isLoggedIn = !empty($_SESSION['user_id']);
                     <span class="font-bold text-slate-900 dark:text-white"><?= Security::e(SettingsService::appName()) ?></span>
                 </a>
                 <span class="text-slate-300 dark:text-slate-700">/</span>
-                <span class="text-sm font-medium text-slate-600 dark:text-slate-300">Live Tracking Tester (Fase 2)</span>
+                <span class="text-sm font-medium text-slate-600 dark:text-slate-300"><?= t('Live tracking tester') ?></span>
             </div>
             <div class="flex items-center gap-2">
-                <button type="button" id="themeToggleBtn" class="from-btn-ghost text-xs" title="Ganti tema">Tema</button>
+                <button type="button" id="themeToggleBtn" class="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800" title="<?= Security::e(t('Toggle light / dark mode')) ?>" aria-label="<?= Security::e(t('Toggle light / dark mode')) ?>">
+                    <svg class="h-4 w-4 hidden dark:block" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+                    <svg class="h-4 w-4 block dark:hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
+                </button>
+                <?php $variant = 'bare'; require __DIR__ . '/partials/lang-switcher.php'; ?>
                 <?php if ($isLoggedIn): ?>
-                    <a href="/app" class="from-btn-primary text-xs">Buka Dashboard Analitik</a>
+                    <a href="/app" class="from-btn-primary text-xs"><?= t('Open analytics dashboard') ?></a>
                 <?php else: ?>
-                    <a href="/login?demo=1" class="from-btn-primary text-xs">Masuk Akun Demo</a>
+                    <a href="/login?demo=1" class="from-btn-primary text-xs"><?= t('Sign in to the demo account') ?></a>
                 <?php endif; ?>
             </div>
         </div>
     </header>
 
     <main class="mx-auto max-w-5xl px-4 py-8 sm:px-6 space-y-6">
+        <div class="from-card p-5 sm:p-6">
+            <div class="flex items-start gap-3">
+                <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                </span>
+                <div class="min-w-0">
+                    <h2 class="text-sm font-semibold text-slate-900 dark:text-white"><?= t('What is this page for?') ?></h2>
+                    <p class="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                        <?= t('This is a real testing tool shipped with every installation — not demo-only content. It loads the production snippet, sends controlled events to POST /api/collect.php, and prints the raw collector response so you can verify tracking, origin validation, bot filtering, and self-exclusion before deploying to your own site. It uses the site key of the domain selected in your dashboard, so it works for any registered domain.') ?>
+                    </p>
+                    <p class="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
+                        <?= t('Tip: sign in, open this page from the header, then press the test buttons while watching the response log below.') ?>
+                    </p>
+                </div>
+            </div>
+        </div>
+
         <div class="from-card p-6">
             <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                    <h1 class="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">Uji Langsung Tracking Snippet &amp; Collector</h1>
+                    <h1 class="text-2xl font-bold tracking-tight text-slate-900 dark:text-white"><?= t('Test the tracking snippet & collector live') ?></h1>
                     <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                        Halaman ini memuat snippet asli <code class="rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-slate-800">&lt;script defer data-site-id="..." src="/t.js"&gt;&lt;/script&gt;</code>
-                        dan menguji seluruh Hard Invariants secara nyata.
+                        <?= t('This page loads the real snippet') ?> <code class="rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-slate-800">&lt;script defer data-site-id="..." src="/t.js"&gt;&lt;/script&gt;</code>
+                        <?= t('and exercises the hard invariants against the live collector.') ?>
                     </p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2 text-xs">
@@ -85,39 +107,39 @@ $isLoggedIn = !empty($_SESSION['user_id']);
 
             <div class="mt-6 grid gap-4 sm:grid-cols-3">
                 <div class="rounded-xl border border-slate-200/80 p-4 dark:border-slate-800">
-                    <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Host Browser Saat Ini</div>
+                    <div class="text-xs font-medium text-slate-500 dark:text-slate-400"><?= t('Current browser host') ?></div>
                     <div class="mt-1 font-mono text-sm font-semibold text-slate-900 dark:text-white break-all" id="currentHostLabel">
                         <?= Security::e($hostNow !== '' ? $hostNow : 'localhost') ?>
                     </div>
                 </div>
                 <div class="rounded-xl border border-slate-200/80 p-4 dark:border-slate-800">
-                    <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Domain Terdaftar &amp; Site Key</div>
+                    <div class="text-xs font-medium text-slate-500 dark:text-slate-400"><?= t('Registered domain & site key') ?></div>
                     <div class="mt-1 font-mono text-sm font-semibold text-slate-900 dark:text-white break-all">
                         <?= Security::e($domainLabel) ?>
                     </div>
                     <div class="mt-0.5 font-mono text-xs text-emerald-600 dark:text-emerald-400">
-                        <?= Security::e($siteKey !== '' ? $siteKey : 'Belum ada site_key') ?>
+                        <?= Security::e($siteKey !== '' ? $siteKey : t('No site key yet')) ?>
                     </div>
                 </div>
                 <div class="rounded-xl border border-slate-200/80 p-4 dark:border-slate-800">
-                    <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Validasi Origin (Invariant #4)</div>
+                    <div class="text-xs font-medium text-slate-500 dark:text-slate-400"><?= t('Origin validation (invariant #4)') ?></div>
                     <div class="mt-1">
                         <?php if ($hostMatches): ?>
-                            <span class="from-badge bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">Origin Cocok (Aktif)</span>
+                            <span class="from-badge bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300"><?= t('Origin matches (active)') ?></span>
                         <?php else: ?>
-                            <span class="from-badge bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">Origin Belum Terdaftar</span>
+                            <span class="from-badge bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"><?= t('Origin not registered') ?></span>
                         <?php endif; ?>
                     </div>
-                    <div class="mt-1 text-xs text-slate-500 dark:text-slate-400">Strict CORS tanpa wildcard <code>*</code></div>
+                    <div class="mt-1 text-xs text-slate-500 dark:text-slate-400"><?= t('Strict CORS without the') ?> <code>*</code> <?= t('wildcard') ?></div>
                 </div>
             </div>
 
             <?php if (!$hostMatches && $siteKey !== ''): ?>
                 <div class="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200">
-                    <div class="font-semibold">Origin Validasi Ketat Aktif (Invariant #4)</div>
+                    <div class="font-semibold"><?= t('Strict origin validation is on (invariant #4)') ?></div>
                     <p class="mt-1 text-xs leading-relaxed">
-                        Host browser saat ini (<strong id="originHostInline"><?= Security::e($hostNow) ?></strong>) belum cocok dengan domain terdaftar
-                        (<strong><?= Security::e($domainLabel) ?></strong>). Agar uji coba live di preview browser ini diterima collector tanpa melonggarkan aturan Origin:
+                        <?= t('The current browser host') ?> (<strong id="originHostInline"><?= Security::e($hostNow) ?></strong>) <?= t('does not match the registered domain') ?>
+                        (<strong><?= Security::e($domainLabel) ?></strong>). <?= t('To let this preview host hit the collector without loosening the origin rule:') ?>
                     </p>
                     <div class="mt-3 flex flex-wrap gap-2">
                         <?php if ($isLoggedIn): ?>
@@ -125,7 +147,7 @@ $isLoggedIn = !empty($_SESSION['user_id']);
                                 Daftarkan Host Preview Ini untuk Uji Live
                             </button>
                         <?php else: ?>
-                            <a href="/login?demo=1" class="from-btn-primary text-xs">Masuk Demo &amp; Daftarkan Host Preview</a>
+                            <a href="/login?demo=1" class="from-btn-primary text-xs"><?= t('Sign in to the demo & register the preview host') ?></a>
                         <?php endif; ?>
                     </div>
                 </div>
@@ -134,29 +156,29 @@ $isLoggedIn = !empty($_SESSION['user_id']);
 
         <!-- Interactive Test Actions -->
         <div class="from-card p-6 space-y-4">
-            <h2 class="text-base font-semibold text-slate-900 dark:text-white">Kontrol Uji Collector API (<code>POST /api/collect.php</code>)</h2>
+            <h2 class="text-base font-semibold text-slate-900 dark:text-white"><?= t('Collector API test controls') ?> (<code>POST /api/collect.php</code>)</h2>
             <div class="flex flex-wrap gap-2.5">
-                <button type="button" id="btnPageview" class="from-btn-primary text-xs">1. Kirim Pageview Uji</button>
-                <button type="button" id="btnCustomEvent" class="from-btn-secondary text-xs">2. Kirim Custom Event (Premium)</button>
-                <button type="button" id="btnHeartbeat" class="from-btn-secondary text-xs">3. Kirim Heartbeat Aktif (+15 dtk)</button>
-                <button type="button" id="btn404" class="from-btn-secondary text-xs">4. Kirim Event 404</button>
-                <button type="button" id="btnSelfExcluded" class="from-btn-secondary text-xs">5. Uji Self-Exclusion Header</button>
-                <button type="button" id="btnBotTest" class="from-btn-secondary text-xs">6. Uji Bot Filter</button>
+                <button type="button" id="btnPageview" class="from-btn-primary text-xs">1. <?= t('Send test pageview') ?></button>
+                <button type="button" id="btnCustomEvent" class="from-btn-secondary text-xs">2. <?= t('Send custom event (Premium)') ?></button>
+                <button type="button" id="btnHeartbeat" class="from-btn-secondary text-xs">3. <?= t('Send active heartbeat (+15s)') ?></button>
+                <button type="button" id="btn404" class="from-btn-secondary text-xs">4. <?= t('Send 404 event') ?></button>
+                <button type="button" id="btnSelfExcluded" class="from-btn-secondary text-xs">5. <?= t('Test self-exclusion header') ?></button>
+                <button type="button" id="btnBotTest" class="from-btn-secondary text-xs">6. <?= t('Test bot filter') ?></button>
             </div>
             <p class="text-xs text-slate-500 dark:text-slate-400">
-                Catatan: Hash IP harian dihitung dengan rumus <code>SHA256(IP + UserAgent + site_id + YYYY-MM-DD + server_salt)</code>.
-                IP mentah tidak pernah disimpan di tabel <code>raw_events</code>.
+                <?= t('Note: the daily IP hash uses') ?> <code>SHA256(IP + UserAgent + site_id + YYYY-MM-DD + server_salt)</code>.
+                <?= t('Raw IPs are never stored in the') ?> <code>raw_events</code> <?= t('table.') ?>
             </p>
         </div>
 
         <!-- Live Request Console -->
         <div class="from-card p-6 space-y-3">
             <div class="flex items-center justify-between">
-                <h2 class="text-base font-semibold text-slate-900 dark:text-white">Log Respons Collector (Real-Time)</h2>
-                <button type="button" id="clearLogBtn" class="from-btn-ghost text-xs">Bersihkan Log</button>
+                <h2 class="text-base font-semibold text-slate-900 dark:text-white"><?= t('Collector response log (real time)') ?></h2>
+                <button type="button" id="clearLogBtn" class="from-btn-ghost text-xs"><?= t('Clear log') ?></button>
             </div>
             <div id="collectorLog" class="min-h-[180px] max-h-[360px] overflow-y-auto rounded-xl bg-slate-950 p-4 font-mono text-xs text-emerald-300 space-y-2">
-                <div class="text-slate-400">Menunggu interaksi... Jika origin cocok, snippet <code>/t.js</code> otomatis mengirim pageview dan heartbeat saat tab ini terlihat.</div>
+                <div class="text-slate-400"><?= t('Waiting for interaction... When the origin matches, the') ?> <code>/t.js</code> <?= t('snippet sends pageviews and heartbeats while this tab is visible.') ?></div>
             </div>
         </div>
     </main>
@@ -177,10 +199,10 @@ $isLoggedIn = !empty($_SESSION['user_id']);
         function refreshBadge() {
             if (!selfBadge) return;
             if (isExcluded()) {
-                selfBadge.textContent = 'Self-Excluded (from_ignore=1)';
+                selfBadge.textContent = <?= json_encode(t('Self-excluded (from_ignore=1)')) ?>;
                 selfBadge.className = 'from-badge bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300';
             } else {
-                selfBadge.textContent = 'Tracking Aktif';
+                selfBadge.textContent = <?= json_encode(t('Tracking active')) ?>;
                 selfBadge.className = 'from-badge bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300';
             }
         }
@@ -196,7 +218,7 @@ $isLoggedIn = !empty($_SESSION['user_id']);
 
         function sendEvent(label, payload, extraHeaders) {
             if (!SITE_KEY) {
-                appendLog(label, 'Tidak ada site_key aktif. Daftarkan domain terlebih dahulu.', false);
+                appendLog(label, <?= json_encode(t('No active site key. Register a domain first.')) ?>, false);
                 return;
             }
             var headers = { 'Content-Type': 'application/json' };
@@ -265,7 +287,7 @@ $isLoggedIn = !empty($_SESSION['user_id']);
             regBtn.addEventListener('click', function () {
                 var rawHost = window.location.host;
                 regBtn.disabled = true;
-                regBtn.textContent = 'Mendaftarkan...';
+                regBtn.textContent = <?= json_encode(t('Registering...')) ?>;
                 fetch('/api/sites.php', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': CSRF },
@@ -276,7 +298,7 @@ $isLoggedIn = !empty($_SESSION['user_id']);
                     } else {
                         appendLog('Daftar Host Preview', j, false);
                         regBtn.disabled = false;
-                        regBtn.textContent = 'Daftarkan Host Preview Ini untuk Uji Live';
+                        regBtn.textContent = <?= json_encode(t('Register this preview host for live testing')) ?>;
                     }
                 }).catch(function (err) {
                     appendLog('Daftar Host Preview', String(err), false);

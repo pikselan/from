@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace From\Services;
 
 use From\Core\Database;
+use From\Core\I18n;
 
 /**
  * AlertRuleService — aturan alert berbasis ambang yang dievaluasi cron tiap 5 menit.
@@ -14,10 +15,10 @@ use From\Core\Database;
 final class AlertRuleService
 {
     public const TYPES = [
-        'traffic_drop' => 'Traffic turun (%)',
-        'traffic_spike' => 'Traffic naik (%)',
-        'not_found_spike' => '404 melonjak (jumlah)',
-        'quota_threshold' => 'Kuota terpakai (%)',
+        'traffic_drop' => 'Traffic drop (%)',
+        'traffic_spike' => 'Traffic spike (%)',
+        'not_found_spike' => '404 spike (count)',
+        'quota_threshold' => 'Quota used (%)',
     ];
 
     public static function listForOwner(int $ownerId, int $limit = 25): array
@@ -35,11 +36,11 @@ final class AlertRuleService
     public static function create(int $ownerId, int $siteId, string $ruleType, float $threshold, int $windowMinutes, string $channel): array
     {
         if (!array_key_exists($ruleType, self::TYPES)) {
-            return ['ok' => false, 'error' => 'Tipe aturan tidak dikenal.'];
+            return ['ok' => false, 'error' => I18n::t('Unknown rule type.')];
         }
         $site = Database::fetchOne('SELECT id FROM sites WHERE id = ? AND user_id = ?', [$siteId, $ownerId]);
         if ($site === null) {
-            return ['ok' => false, 'error' => 'Domain tidak ditemukan.'];
+            return ['ok' => false, 'error' => I18n::t('Domain not found.')];
         }
         $windowMinutes = max(5, min(1440, $windowMinutes));
         $threshold = max(0.1, min(1000000, $threshold));
@@ -145,7 +146,12 @@ final class AlertRuleService
         $domain = (string) (Database::fetchValue('SELECT domain FROM sites WHERE id = ?', [$siteId]) ?? 'domain');
         $threshold = rtrim(rtrim(number_format((float) $rule['threshold'], 2, '.', ''), '0'), '.');
         $title = 'Alert: ' . $label . ' — ' . $domain;
-        $body = 'Aturan "' . $label . '" dengan ambang ' . $threshold . ' terpicu pada ' . gmdate('Y-m-d H:i') . ' UTC untuk domain ' . $domain . '.';
+        $body = I18n::t('Rule ":rule" with threshold :threshold triggered at :time UTC for domain :domain.', [
+            'rule' => $label,
+            'threshold' => $threshold,
+            'time' => gmdate('Y-m-d H:i'),
+            'domain' => $domain,
+        ]);
 
         if ((string) $rule['channel'] !== 'email') {
             NotificationService::push($ownerId, $siteId, 'alert_rule', 'warning', $title, $body);

@@ -28,31 +28,31 @@ final class Brand
             'label' => 'Privacy-First Web Analytics',
             'short' => 'Web Analytics',
             'tagline' => 'From visits to clear insights',
-            'description' => 'Snippet ringan, normalisasi URL, self-exclusion, hash IP harian bergaram, serta pemisahan raw event dan roll-up harian.',
+            'description' => 'A lightweight snippet, URL normalisation, self-exclusion, salted daily IP hashing, and a clear split between raw events and daily roll-ups.',
         ],
         'seo' => [
             'label' => 'SEO Diagnostic Lite',
             'short' => 'SEO Diagnostic Lite',
             'tagline' => 'From hidden errors to search-ready pages',
-            'description' => 'Memeriksa meta tag, canonical, robots.txt, dan kesiapan sitemap.xml beserta prioritas perbaikan.',
+            'description' => 'Checks meta tags, canonical URLs, robots.txt, and sitemap.xml readiness, with a prioritised fix list.',
         ],
         'security' => [
             'label' => 'Security Header & TLS Hygiene',
             'short' => 'Security & TLS',
             'tagline' => 'From blind spots to stronger protection',
-            'description' => 'Audit header keamanan HTTP dan postur sertifikat TLS/SSL dengan proteksi SSRF pada probe keluar.',
+            'description' => 'Audits HTTP security headers and TLS/SSL posture, with SSRF protection on every outbound probe.',
         ],
         'uptime' => [
             'label' => 'Uptime & Latency Monitoring',
             'short' => 'Uptime & Latency',
             'tagline' => 'From silent downtime to instant awareness',
-            'description' => 'Pemeriksaan ketersediaan dan waktu respons terjadwal lewat satu cron runner ber-flock (cron/run.php).',
+            'description' => 'Scheduled availability and response-time checks driven by a single flock-guarded cron runner (cron/run.php).',
         ],
         'reports' => [
             'label' => 'Automated Reporting',
             'short' => 'Automated Reporting',
             'tagline' => 'From daily logs to ready-to-share reports',
-            'description' => 'Ringkasan rapi lintas traffic, SEO, keamanan, dan uptime dalam UI terang/gelap.',
+            'description' => 'Tidy summaries across traffic, SEO, security, and uptime in a light/dark UI.',
         ],
     ];
 

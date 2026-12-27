@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use From\Core\Brand;
+use From\Core\I18n;
 use From\Core\Security;
 use From\Services\SettingsService;
 
@@ -10,7 +11,7 @@ $appName = SettingsService::appName();
 /** @var ?string $error @var ?string $notice @var string $email */
 ?>
 <!DOCTYPE html>
-<html lang="id" class="h-full">
+<html lang="<?= I18n::htmlLang() ?>" class="h-full">
 <head>
     <meta charset="UTF-8">
     <link rel="icon" href="/favicon.ico" sizes="32x32">
@@ -18,11 +19,11 @@ $appName = SettingsService::appName();
     <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= Security::e(Brand::title('Masuk')) ?></title>
+    <title><?= Security::e(Brand::title(t('Sign in'))) ?></title>
     <script>(function(){try{if(localStorage.getItem('from_theme')==='dark')document.documentElement.classList.add('dark');}catch(e){}})();</script>
     <link rel="stylesheet" href="/assets/css/app.css">
 </head>
-<body class="min-h-full flex items-center justify-center p-4 font-sans">
+<body class="min-h-full flex items-center justify-center bg-slate-50 p-4 font-sans dark:bg-[#0b1210]">
     <div class="w-full max-w-md">
         <div class="mb-6 text-center">
             <a href="/" class="inline-flex items-center gap-2.5">
@@ -31,8 +32,8 @@ $appName = SettingsService::appName();
                 </span>
                 <span class="text-xl font-bold text-slate-900 dark:text-white"><?= Security::e($appName) ?></span>
             </a>
-            <h1 class="mt-4 text-2xl font-bold text-slate-900 dark:text-white">Masuk ke Akun Anda</h1>
-            <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">Akses analitik, SEO, keamanan & uptime multi-tenant Anda</p>
+            <h1 class="mt-4 text-2xl font-bold text-slate-900 dark:text-white"><?= t('Sign in to your account') ?></h1>
+            <p class="mt-1 text-sm text-slate-500 dark:text-slate-400"><?= t('Access your multi-tenant analytics, SEO, security & uptime') ?></p>
         </div>
 
         <div class="from-card p-6 sm:p-7 space-y-4">
@@ -51,32 +52,35 @@ $appName = SettingsService::appName();
                 <?= Security::csrfField() ?>
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Email</label>
-                    <input type="email" name="email" required autocomplete="email" value="<?= Security::e($email ?? '') ?>" placeholder="nama@domain.com" class="from-input">
+                    <input type="email" name="email" required autocomplete="email" value="<?= Security::e($email ?? '') ?>" placeholder="<?= Security::e(t('you@domain.com')) ?>" class="from-input">
                 </div>
                 <div>
                     <div class="flex items-center justify-between mb-1.5">
                         <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">Password</label>
-                        <a href="/forgot-password" class="text-xs font-medium text-emerald-600 hover:underline dark:text-emerald-400">Lupa password?</a>
+                        <a href="/forgot-password" class="text-xs font-medium text-emerald-600 hover:underline dark:text-emerald-400"><?= t('Forgot password?') ?></a>
                     </div>
-                    <input type="password" name="password" required autocomplete="current-password" placeholder="Minimal 8 karakter" class="from-input">
+                    <input type="password" name="password" required autocomplete="current-password" placeholder="<?= Security::e(t('At least 8 characters')) ?>" class="from-input">
                 </div>
-                <button type="submit" class="from-btn-primary w-full py-2.5">Masuk</button>
+                <button type="submit" class="from-btn-primary w-full py-2.5"><?= t('Sign in') ?></button>
             </form>
 
             <div class="relative py-1">
                 <div class="absolute inset-0 flex items-center"><div class="w-full border-t border-slate-200 dark:border-slate-800"></div></div>
-                <div class="relative flex justify-center text-xs"><span class="bg-white px-2 text-slate-400 dark:bg-[#111917]">atau jelajahi langsung</span></div>
+                <div class="relative flex justify-center text-xs"><span class="bg-white px-2 text-slate-400 dark:bg-[#111917]"><?= t('or explore instantly') ?></span></div>
             </div>
 
             <a href="/login?demo=1" class="from-btn-secondary w-full py-2.5">
-                Masuk dengan Akun Demo Premium (1-Klik)
+                <?= t('Sign in with the Premium demo account (1 click)') ?>
             </a>
         </div>
 
         <p class="mt-5 text-center text-sm text-slate-600 dark:text-slate-400">
-            Belum punya akun? <a href="/register" class="font-semibold text-emerald-600 hover:underline dark:text-emerald-400">Daftar gratis</a>
+            <?= t('No account yet?') ?> <a href="/register" class="font-semibold text-emerald-600 hover:underline dark:text-emerald-400"><?= t('Sign up free') ?></a>
         </p>
     </div>
-    <p class="mt-4 text-center text-[11px] text-slate-400"><?= Security::e(Brand::NAME) ?> · <?= Security::e(Brand::tagline()) ?></p>
+    <div class="mt-4 flex flex-col items-center gap-2">
+        <?php $variant = 'bare'; require __DIR__ . '/../partials/lang-switcher.php'; ?>
+        <p class="text-center text-[11px] text-slate-400"><?= Security::e(Brand::NAME) ?> · <?= Security::e(Brand::tagline()) ?></p>
+    </div>
 </body>
 </html>

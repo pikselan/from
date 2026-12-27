@@ -61,7 +61,7 @@ final class Security
     public static function requireCsrf(?string $bodyToken = null): void
     {
         if (!self::verifyCsrf($bodyToken)) {
-            Response::error('CSRF_TOKEN_INVALID', 'Token CSRF tidak valid atau kedaluwarsa. Muat ulang halaman lalu coba lagi.', 403);
+            Response::error('CSRF_TOKEN_INVALID', I18n::t('Invalid or expired CSRF token. Reload the page and try again.'), 403);
         }
     }
 

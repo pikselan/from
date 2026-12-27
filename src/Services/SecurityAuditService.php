@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace From\Services;
 
 use From\Core\Database;
+use From\Core\I18n;
 use From\Core\SsrfGuard;
 
 /**
@@ -144,43 +145,43 @@ final class SecurityAuditService
                 'label' => 'Strict-Transport-Security (HSTS)',
                 'points' => 20,
                 'severity' => 'high',
-                'title' => 'Aktifkan Header HSTS',
-                'rec' => 'Tambahkan header Strict-Transport-Security: max-age=31536000; includeSubDomains; preload.',
+                'title' => I18n::t('Enable the HSTS header'),
+                'rec' => I18n::t('Add the Strict-Transport-Security: max-age=31536000; includeSubDomains; preload header.'),
             ],
             'content-security-policy' => [
                 'label' => 'Content-Security-Policy (CSP)',
                 'points' => 25,
                 'severity' => 'high',
-                'title' => 'Terapkan Content-Security-Policy (CSP)',
-                'rec' => 'Tambahkan header Content-Security-Policy untuk membatasi sumber skrip/iframe dan mencegah XSS.',
+                'title' => I18n::t('Apply a Content-Security-Policy (CSP)'),
+                'rec' => I18n::t('Add a Content-Security-Policy header to restrict script/iframe sources and prevent XSS.'),
             ],
             'x-frame-options' => [
                 'label' => 'X-Frame-Options',
                 'points' => 15,
                 'severity' => 'medium',
-                'title' => 'Cegah Clickjacking dengan X-Frame-Options',
-                'rec' => 'Set header X-Frame-Options: SAMEORIGIN atau DENY.',
+                'title' => I18n::t('Prevent clickjacking with X-Frame-Options'),
+                'rec' => I18n::t('Set the X-Frame-Options: SAMEORIGIN or DENY header.'),
             ],
             'x-content-type-options' => [
                 'label' => 'X-Content-Type-Options',
                 'points' => 15,
                 'severity' => 'medium',
-                'title' => 'Cegah MIME-Sniffing',
-                'rec' => 'Tambahkan header X-Content-Type-Options: nosniff.',
+                'title' => I18n::t('Prevent MIME sniffing'),
+                'rec' => I18n::t('Add the X-Content-Type-Options: nosniff header.'),
             ],
             'referrer-policy' => [
                 'label' => 'Referrer-Policy',
                 'points' => 10,
                 'severity' => 'low',
-                'title' => 'Atur Kebijakan Referrer',
-                'rec' => 'Tambahkan header Referrer-Policy: strict-origin-when-cross-origin.',
+                'title' => I18n::t('Set a referrer policy'),
+                'rec' => I18n::t('Add the Referrer-Policy: strict-origin-when-cross-origin header.'),
             ],
             'permissions-policy' => [
                 'label' => 'Permissions-Policy',
                 'points' => 10,
                 'severity' => 'low',
-                'title' => 'Batasi Fitur Browser Sensitif',
-                'rec' => 'Tambahkan header Permissions-Policy: camera=(), microphone=(), geolocation=().',
+                'title' => I18n::t('Restrict sensitive browser features'),
+                'rec' => I18n::t('Add the Permissions-Policy: camera=(), microphone=(), geolocation=() header.'),
             ],
         ];
 
@@ -207,7 +208,7 @@ final class SecurityAuditService
             $checks[] = [
                 'header' => $rule['label'],
                 'present' => $present,
-                'value' => $present ? $val : 'Tidak ditemukan',
+                'value' => $present ? $val : I18n::t('Not found'),
                 'points' => $earned,
                 'max_points' => (int) $rule['points'],
             ];
@@ -219,7 +220,7 @@ final class SecurityAuditService
         $checks[] = [
             'header' => 'HTTP -> HTTPS Redirect',
             'present' => $httpsRedirect,
-            'value' => $httpsRedirect ? 'Aktif (301/308 ke HTTPS)' : 'Belum terdeteksi redirect HTTP ke HTTPS',
+            'value' => $httpsRedirect ? I18n::t('Active (301/308 to HTTPS)') : I18n::t('No HTTP to HTTPS redirect detected yet'),
             'points' => $httpsPoints,
             'max_points' => 5,
         ];
@@ -227,8 +228,8 @@ final class SecurityAuditService
             $recommendations[] = [
                 'header' => 'HTTP -> HTTPS Redirect',
                 'severity' => 'high',
-                'title' => 'Paksa Redirect HTTP ke HTTPS',
-                'recommendation' => 'Konfigurasikan redirect 301 permanen dari http:// ke https:// di web server / CDN.',
+                'title' => I18n::t('Force an HTTP to HTTPS redirect'),
+                'recommendation' => I18n::t('Configure a permanent 301 redirect from http:// to https:// on the web server / CDN.'),
             ];
         }
 
@@ -236,25 +237,25 @@ final class SecurityAuditService
         if ($tlsInfo !== null) {
             if (empty($tlsInfo['ok'])) {
                 $recommendations[] = [
-                    'header' => 'Sertifikat SSL/TLS',
+                    'header' => I18n::t('SSL/TLS certificate'),
                     'severity' => 'high',
-                    'title' => 'Periksa Sertifikat SSL/TLS',
-                    'recommendation' => 'Sambungan TLS gagal atau sertifikat tidak valid: ' . (string) ($tlsInfo['error'] ?? 'tidak diketahui'),
+                    'title' => I18n::t('Check the SSL/TLS certificate'),
+                    'recommendation' => I18n::t('TLS connection failed or the certificate is invalid: ') . (string) ($tlsInfo['error'] ?? I18n::t('unknown')),
                 ];
             } elseif (isset($tlsInfo['days_remaining']) && (int) $tlsInfo['days_remaining'] < 0) {
                 $score = max(0, $score - 25);
                 $recommendations[] = [
-                    'header' => 'Sertifikat SSL/TLS',
+                    'header' => I18n::t('SSL/TLS certificate'),
                     'severity' => 'critical',
-                    'title' => 'Sertifikat SSL/TLS Kedaluwarsa',
-                    'recommendation' => 'Sertifikat TLS sudah habis masa berlakunya. Segera lakukan pembaruan sertifikat.',
+                    'title' => I18n::t('SSL/TLS certificate expired'),
+                    'recommendation' => I18n::t('The TLS certificate has expired. Renew the certificate immediately.'),
                 ];
             } elseif (isset($tlsInfo['days_remaining']) && (int) $tlsInfo['days_remaining'] <= 14) {
                 $recommendations[] = [
-                    'header' => 'Sertifikat SSL/TLS',
+                    'header' => I18n::t('SSL/TLS certificate'),
                     'severity' => 'medium',
-                    'title' => 'Sertifikat SSL/TLS Segera Berakhir',
-                    'recommendation' => 'Masa berlaku sertifikat TLS tinggal ' . (int) $tlsInfo['days_remaining'] . ' hari. Jadwalkan perpanjangan otomatis.',
+                    'title' => I18n::t('SSL/TLS certificate expires soon'),
+                    'recommendation' => I18n::t('The TLS certificate expires in :n days. Schedule automatic renewal.', ['n' => (int) $tlsInfo['days_remaining']]),
                 ];
             }
         }

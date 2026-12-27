@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace From\Services;
 
 use From\Core\Cache;
+use From\Core\I18n;
 use From\Core\Config;
 use From\Core\Database;
 use From\Core\Logger;
@@ -36,13 +37,13 @@ final class CollectorService
         }
 
         if ($site === null) {
-            Response::error('INVALID_SITE_KEY', 'Site key tidak valid untuk validasi CORS preflight.', 403);
+            Response::error('INVALID_SITE_KEY', I18n::t('Invalid site key for CORS preflight validation.'), 403);
         }
 
         $validatedOrigin = Security::validateCollectorOrigin((string) $site['domain']);
         if ($validatedOrigin === null) {
             Security::applyStrictCors(null);
-            Response::error('ORIGIN_NOT_ALLOWED', 'Origin tidak cocok dengan domain terdaftar.', 403);
+            Response::error('ORIGIN_NOT_ALLOWED', I18n::t('Origin does not match the registered domain.'), 403);
         }
 
         Security::applyStrictCors($validatedOrigin);
@@ -62,13 +63,13 @@ final class CollectorService
         $siteKey = trim((string) ($body['site_key'] ?? $body['k'] ?? $_GET['k'] ?? $_SERVER['HTTP_X_FROM_SITE'] ?? ''));
         if ($siteKey === '' || !preg_match('/^[a-z0-9]{16}$/', $siteKey)) {
             Security::applyStrictCors(null);
-            Response::error('INVALID_SITE_KEY', 'Parameter site_key (16 karakter) wajib diisi dan valid.', 400);
+            Response::error('INVALID_SITE_KEY', I18n::t('The site_key parameter (16 characters) is required and must be valid.'), 400);
         }
 
         $site = Database::fetchOne('SELECT * FROM sites WHERE site_key = ? LIMIT 1', [$siteKey]);
         if ($site === null) {
             Security::applyStrictCors(null);
-            Response::error('SITE_NOT_FOUND', 'Domain dengan site_key tersebut tidak ditemukan.', 404);
+            Response::error('SITE_NOT_FOUND', I18n::t('No domain found for that site_key.'), 404);
         }
 
         $siteId = (int) $site['id'];
@@ -79,13 +80,13 @@ final class CollectorService
         $validatedOrigin = Security::validateCollectorOrigin($registeredDomain);
         if ($validatedOrigin === null) {
             Security::applyStrictCors(null);
-            Response::error('ORIGIN_NOT_ALLOWED', 'Origin/Referer tidak diizinkan untuk domain ' . $registeredDomain . '.', 403);
+            Response::error('ORIGIN_NOT_ALLOWED', I18n::t('Origin/Referer is not allowed for domain ') . $registeredDomain . '.', 403);
         }
         Security::applyStrictCors($validatedOrigin);
 
         // 3. Invariant #6: Reject collection if domain is locked/archived (e.g., after plan downgrade)
         if (empty($site['is_active']) || !empty($site['is_locked'])) {
-            Response::error('SITE_LOCKED', 'Domain ini sedang diarsipkan atau dikunci. Aktifkan kembali di dashboard.', 403);
+            Response::error('SITE_LOCKED', I18n::t('This domain is archived or locked. Reactivate it in the dashboard.'), 403);
         }
 
         // 4. Self-exclusion & Global Privacy Control (GPC)
@@ -160,7 +161,7 @@ final class CollectorService
             header('Retry-After: 3600');
             Response::error(
                 'QUOTA_EXCEEDED',
-                'Kuota pageview bulanan dan masa grace period telah habis. Pencatatan dijeda hingga paket ditingkatkan.',
+                I18n::t('The monthly pageview quota and grace period are exhausted. Ingestion is paused until the plan is upgraded.'),
                 429,
                 [
                     'quota_status' => $quota['status'],
@@ -174,7 +175,7 @@ final class CollectorService
         // 8. Validate event type & plan gating
         $eventType = strtolower(trim((string) ($body['t'] ?? $body['type'] ?? 'pageview')));
         if (!in_array($eventType, ['pageview', 'heartbeat', 'custom', '404'], true)) {
-            Response::error('INVALID_EVENT_TYPE', 'Tipe event harus pageview, heartbeat, custom, atau 404.', 400);
+            Response::error('INVALID_EVENT_TYPE', I18n::t('The event type must be pageview, heartbeat, custom, or 404.'), 400);
         }
 
         $billing = SubscriptionService::ensureUserBilling($ownerId);
@@ -183,11 +184,11 @@ final class CollectorService
 
         if ($eventType === 'custom') {
             if (empty($plan['custom_events'])) {
-                Response::error('FEATURE_NOT_AVAILABLE', 'Custom Events hanya tersedia pada paket Premium.', 403);
+                Response::error('FEATURE_NOT_AVAILABLE', I18n::t('Custom events are available on the Premium plan only.'), 403);
             }
             $rawName = trim((string) ($body['n'] ?? $body['name'] ?? $body['event_name'] ?? ''));
             if ($rawName === '' || !preg_match('/^[a-zA-Z0-9_.:\- ]{1,64}$/', $rawName)) {
-                Response::error('INVALID_EVENT_NAME', 'Nama custom event wajib 1–64 karakter alfanumerik.', 400);
+                Response::error('INVALID_EVENT_NAME', I18n::t('The custom event name must be 1–64 alphanumeric characters.'), 400);
             }
             $eventName = $rawName;
         }

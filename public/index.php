@@ -14,6 +14,7 @@ use From\Core\Config;
 use From\Core\Logger;
 use From\Core\Response;
 use From\Core\Security;
+use From\Core\I18n;
 use From\Http\AdminRouter;
 use From\Services\AuthService;
 use From\Services\SiteService;
@@ -116,7 +117,7 @@ if (str_starts_with($uriPath, '/api/') && str_ends_with($uriPath, '.php')) {
 // Route: /login
 // ----------------------------------------------------------------------------
 if ($uriPath === '/login' || $routeParam === 'login') {
-    $notice = isset($_GET['reset']) && $_GET['reset'] === 'ok' ? 'Password berhasil diperbarui. Silakan masuk dengan password baru.' : null;
+    $notice = isset($_GET['reset']) && $_GET['reset'] === 'ok' ? t('Your password was updated. Please sign in with the new password.') : null;
     $error = null;
     $email = '';
 
@@ -126,7 +127,7 @@ if ($uriPath === '/login' || $routeParam === 'login') {
             header('Location: /app');
             exit;
         } catch (\Throwable $e) {
-            $error = 'Akun demo belum siap. Jalankan php scripts/seed.php terlebih dahulu.';
+            $error = t('The demo account is not ready. Run php scripts/seed.php first.');
         }
     }
 
@@ -134,7 +135,7 @@ if ($uriPath === '/login' || $routeParam === 'login') {
         $email = (string) ($_POST['email'] ?? '');
         $password = (string) ($_POST['password'] ?? '');
         if (!Security::verifyCsrf((string) ($_POST['_csrf'] ?? ''))) {
-            $error = 'Token CSRF tidak valid. Silakan muat ulang halaman.';
+            $error = t('Invalid CSRF token. Please reload the page.');
         } else {
             $res = AuthService::login($email, $password);
             if ($res['ok'] && !empty($res['totp_required'])) {
@@ -150,7 +151,7 @@ if ($uriPath === '/login' || $routeParam === 'login') {
                 header('Location: ' . $redirectTo);
                 exit;
             }
-            $error = $res['error'] ?? 'Gagal masuk.';
+            $error = $res['error'] ?? t('Sign-in failed.');
         }
     }
 
@@ -178,14 +179,14 @@ if ($uriPath === '/register' || $routeParam === 'register') {
         $password = (string) ($_POST['password'] ?? '');
         $plan = (string) ($_POST['plan'] ?? 'free');
         if (!Security::verifyCsrf((string) ($_POST['_csrf'] ?? ''))) {
-            $error = 'Token CSRF tidak valid. Silakan muat ulang halaman.';
+            $error = t('Invalid CSRF token. Please reload the page.');
         } else {
             $res = AuthService::register($name, $email, $password, $plan);
             if ($res['ok']) {
                 header('Location: ' . (!empty($res['verify_required']) ? '/login?verify=sent' : '/app/sites?welcome=1'));
                 exit;
             }
-            $error = $res['error'] ?? 'Pendaftaran gagal.';
+            $error = $res['error'] ?? t('Registration failed.');
         }
     }
 
@@ -216,7 +217,7 @@ if ($uriPath === '/forgot-password' || $routeParam === 'forgot-password') {
     if ($method === 'POST') {
         $email = (string) ($_POST['email'] ?? '');
         if (!Security::verifyCsrf((string) ($_POST['_csrf'] ?? ''))) {
-            $error = 'Token CSRF tidak valid.';
+            $error = t('Invalid CSRF token.');
         } else {
             $res = AuthService::requestPasswordReset($email, (string) Config::get('app.url'));
             if ($res['ok']) {
@@ -245,16 +246,16 @@ if ($uriPath === '/reset-password' || $routeParam === 'reset-password') {
         $pw = (string) ($_POST['password'] ?? '');
         $pw2 = (string) ($_POST['password_confirm'] ?? '');
         if (!Security::verifyCsrf((string) ($_POST['_csrf'] ?? ''))) {
-            $error = 'Token CSRF tidak valid.';
+            $error = t('Invalid CSRF token.');
         } elseif ($pw !== $pw2) {
-            $error = 'Konfirmasi password tidak cocok.';
+            $error = t('The password confirmation does not match.');
         } else {
             $res = AuthService::resetPassword($token, $pw);
             if ($res['ok']) {
                 header('Location: /login?reset=ok');
                 exit;
             }
-            $error = $res['error'] ?? 'Reset password gagal.';
+            $error = $res['error'] ?? t('Password reset failed.');
         }
     }
 
@@ -271,7 +272,7 @@ if (str_starts_with($uriPath, '/share/') || $routeParam === 'share') {
     $share = SiteService::getShareByToken($token);
     if ($share === null) {
         http_response_code(404);
-        echo '<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>Share Link Tidak Ditemukan — From</title><link rel="stylesheet" href="/assets/css/app.css"></head><body class="min-h-full flex items-center justify-center p-6"><div class="from-card max-w-md p-8 text-center space-y-3"><h1 class="text-xl font-bold">Tautan Share Tidak Ditemukan</h1><p class="text-sm text-slate-500">Tautan read-only ini sudah dinonaktifkan atau paket pemilik tidak mengaktifkan fitur share link.</p><a href="/" class="from-btn-primary">Ke Beranda From</a></div></body></html>';
+        echo '<!DOCTYPE html><html lang="' . \From\Core\I18n::htmlLang() . '"><head><meta charset="utf-8"><title>' . \From\Core\Security::e(t('Share link not found')) . ' — From</title><link rel="stylesheet" href="/assets/css/app.css"></head><body class="min-h-full flex items-center justify-center p-6"><div class="from-card max-w-md p-8 text-center space-y-3"><h1 class="text-xl font-bold">' . \From\Core\Security::e(t('Share link not found')) . '</h1><p class="text-sm text-slate-500">' . \From\Core\Security::e(t('This read-only link has been disabled, or the owner plan does not include share links.')) . '</p><a href="/" class="from-btn-primary">' . \From\Core\Security::e(t('Back to From home')) . '</a></div></body></html>';
         exit;
     }
     $renderView('share.php', [
@@ -492,12 +493,12 @@ if ($uriPath === '/app' || str_starts_with($uriPath, '/app/') || $routeParam ===
 
     // Render active dashboard section inside layout
     ob_start();
-    $pageTitle = 'Dashboard';
+    $pageTitle = t('Dashboard');
     $activeNav = $section;
 
     switch ($section) {
         case 'sites':
-            $pageTitle = 'Domains & Snippet';
+            $pageTitle = t('Domains & Snippet');
             $openNew = isset($_GET['new']) || isset($_GET['welcome']);
             $renderView('dashboard/sites.php', [
                 'user' => $user,
@@ -521,12 +522,12 @@ if ($uriPath === '/app' || str_starts_with($uriPath, '/app/') || $routeParam ===
             break;
 
         case 'uptime':
-            $pageTitle = 'Uptime & Latency Monitoring';
+            $pageTitle = t('Uptime & Latency Monitoring');
             $renderView('dashboard/uptime.php', ['user' => $user, 'sites' => $sites, 'activeSite' => $activeSite, 'plan' => $plan]);
             break;
 
         case 'reports':
-            $pageTitle = 'Automated Reporting';
+            $pageTitle = t('Automated Reporting');
             $reportYear = (int) ($_GET['year'] ?? gmdate('Y'));
             $reportMonth = (int) ($_GET['month'] ?? gmdate('n'));
             if ($reportMonth < 1 || $reportMonth > 12) {
@@ -545,7 +546,7 @@ if ($uriPath === '/app' || str_starts_with($uriPath, '/app/') || $routeParam ===
             break;
 
         case 'growth':
-            $pageTitle = 'Growth & Alert';
+            $pageTitle = t('Growth & Alerts');
             $growthSiteId = (int) ($activeSite['id'] ?? 0);
             $growthStart = gmdate('Y-m-d H:i:s', time() - (30 * 86400));
             $renderView('dashboard/growth.php', [
@@ -563,7 +564,7 @@ if ($uriPath === '/app' || str_starts_with($uriPath, '/app/') || $routeParam ===
             break;
 
         case 'billing':
-            $pageTitle = 'Billing, Kuota & Paket';
+            $pageTitle = t('Billing, Quota & Plans');
             $cycleEnd = (string) ($subscription['current_period_end'] ?? gmdate('Y-m-d', time() + (30 * 86400)));
             $renderView('dashboard/billing.php', [
                 'user' => $user,
@@ -586,7 +587,7 @@ if ($uriPath === '/app' || str_starts_with($uriPath, '/app/') || $routeParam ===
             break;
 
         case 'settings':
-            $pageTitle = 'Pengaturan, Keamanan & Tim';
+            $pageTitle = t('Settings, Security & Team');
             $ownerRow = \From\Core\Database::fetchOne('SELECT email_verified_at, totp_enabled, session_epoch FROM users WHERE id = ?', [(int) $user['id']]);
             $renderView('dashboard/settings.php', [
                 'user' => $user,
@@ -607,7 +608,7 @@ if ($uriPath === '/app' || str_starts_with($uriPath, '/app/') || $routeParam ===
 
         case 'analytics':
         default:
-            $pageTitle = 'Web Analytics';
+            $pageTitle = t('Web Analytics');
             $activeNav = 'analytics';
             $renderView('dashboard/analytics.php', [
                 'user' => $user,
@@ -642,7 +643,7 @@ if ($uriPath === '/admin' || str_starts_with($uriPath, '/admin/')) {
 }
 
 // ----------------------------------------------------------------------------
-// Route: /demo (Interactive live snippet test page — built in Fase 2)
+// Route: /demo (interactive live snippet & collector test page)
 // ----------------------------------------------------------------------------
 if ($uriPath === '/demo' || $routeParam === 'demo') {
     $demoView = dirname(__DIR__) . '/src/Views/demo.php';

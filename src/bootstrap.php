@@ -75,3 +75,6 @@ if (PHP_SAPI !== 'cli' && !(defined('FROM_CLI_MODE') && FROM_CLI_MODE) && sessio
     ]);
     session_start();
 }
+
+// Pelokalan antarmuka (English default, Bahasa Indonesia opsional).
+From\Core\I18n::init();

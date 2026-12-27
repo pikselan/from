@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace From\Services;
 
 use From\Core\Config;
+use From\Core\I18n;
 use From\Core\Database;
 use From\Core\Logger;
 use From\Core\RateLimiter;
@@ -113,7 +114,7 @@ final class AuthService
         $email = 'demo@from.app';
         $user = Database::fetchOne('SELECT id FROM users WHERE email = ?', [$email]);
         if ($user === null) {
-            throw new \RuntimeException('Akun demo belum diinisialisasi.');
+            throw new \RuntimeException(I18n::t('The demo account is not initialised yet.'));
         }
         $userId = (int) $user['id'];
         SubscriptionService::ensureUserBilling($userId);
@@ -265,7 +266,7 @@ final class AuthService
     {
         $user = self::currentUser();
         if ($user === null) {
-            Response::error('UNAUTHORIZED', 'Sesi login diperlukan. Silakan masuk terlebih dahulu.', 401);
+            Response::error('UNAUTHORIZED', I18n::t('A login session is required. Please sign in first.'), 401);
         }
         return $user;
     }
