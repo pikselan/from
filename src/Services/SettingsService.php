@@ -46,6 +46,10 @@ final class SettingsService
         'payment.instructions' => ['payment', 'Payment instructions', 'textarea', '', 'Shown on the Billing page after a tenant picks a plan.'],
         'payment.auto_activate_on_paid' => ['payment', 'Auto-activate plan when paid', 'bool', '1', 'When an admin marks a payment as paid, the tenant plan switches immediately.'],
 
+        // Langganan (gate upgrade mandiri)
+        'billing.self_service_upgrade' => ['billing', 'Self-service plan switch', 'bool', '0', 'Off (safe default): paid plans only activate after a payment is verified by an admin or confirmed by the gateway webhook. Turn on for demos or internal installs where tenants may switch plans instantly.'],
+        'billing.trial_enabled' => ['billing', 'Offer one-time free trial', 'bool', '1', 'Each account may start exactly one trial of a paid plan (recorded in users.trial_used_at). Downgrades never require payment.'],
+
         // Analitik
         'analytics.record_bots' => ['analytics', 'Record bot/crawler hits', 'bool', '1', 'Bots are still recorded (without using pageview quota) so they appear in the robots report.'],
         'analytics.report_default_range' => ['analytics', 'Default report range', 'select', '7d', 'Initial value of the dashboard date filter.'],

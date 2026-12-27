@@ -50,21 +50,38 @@ try {
 
     switch ($action) {
         case 'change_plan':
+            // Perubahan paket dari tenant WAJIB melewati SubscriptionService::requestPlanChange():
+            // turun paket langsung berlaku, naik paket hanya lewat payment_logs/webhook
+            // (atau setting billing.self_service_upgrade), dan uji coba sekali per akun.
+            // Status langganan tidak pernah diambil dari klien.
             if ($user['team_role'] === 'viewer') {
-                Response::error('FORBIDDEN', 'Role Viewer tidak dapat mengubah paket langganan.', 403);
+                Response::error('FORBIDDEN', \From\Core\I18n::t('The viewer role cannot change the subscription plan.'), 403);
             }
             $newPlan = strtolower(trim((string) ($body['plan_code'] ?? '')));
-            $status = strtolower(trim((string) ($body['status'] ?? 'active')));
-            if (!in_array($status, ['active', 'trial', 'past_due', 'expired'], true)) {
-                $status = 'active';
+            if ($newPlan === '') {
+                Response::error('VALIDATION_ERROR', \From\Core\I18n::t('Choose a plan first.'), 400);
             }
-            $res = SubscriptionService::changePlan($ownerId, $newPlan, $status);
-            $billing = SubscriptionService::ensureUserBilling($ownerId);
-            $sites = SiteService::listSites($ownerId);
+            $useTrial = filter_var($body['use_trial'] ?? false, FILTER_VALIDATE_BOOL);
+            try {
+                $res = SubscriptionService::requestPlanChange($ownerId, $newPlan, $useTrial);
+            } catch (\DomainException $e) {
+                Response::error('TRIAL_ALREADY_USED', $e->getMessage(), 403);
+            }
+            if (($res['mode'] ?? '') === 'payment_required') {
+                Response::error('PAYMENT_REQUIRED', (string) $res['message'], 402, [
+                    'plan_code' => (string) $res['plan_code'],
+                    'plan_name' => (string) $res['plan_name'],
+                    'amount_idr' => (int) $res['amount_idr'],
+                    'trial_available' => (bool) $res['trial_available'],
+                    'trial_days' => (int) $res['trial_days'],
+                    'pending_payment' => $res['pending_payment'],
+                    'payment_enabled' => \From\Services\SettingsService::paymentEnabled(),
+                ]);
+            }
             Response::json([
                 'result' => $res,
-                'billing' => $billing,
-                'sites' => $sites,
+                'billing' => SubscriptionService::ensureUserBilling($ownerId),
+                'sites' => SiteService::listSites($ownerId),
             ]);
             break;
 
@@ -122,38 +139,13 @@ try {
             break;
 
         case 'verify_payment':
-            $paymentId = (int) ($body['payment_id'] ?? 0);
-            $payment = Database::fetchOne('SELECT * FROM payment_logs WHERE id = ? AND user_id = ?', [$paymentId, $ownerId]);
-            if ($payment === null) {
-                Response::error('PAYMENT_NOT_FOUND', 'Catatan pembayaran tidak ditemukan.', 404);
-            }
-            if ($payment['status'] === 'paid') {
-                Response::json(['already_paid' => true, 'payment' => $payment]);
-            }
-            $now = Database::nowUtc();
-            Database::execute(
-                'UPDATE payment_logs SET status = \'paid\', verified_at = ? WHERE id = ?',
-                [$now, $paymentId]
+            // Verifikasi pembayaran adalah wewenang admin (/admin/payments) atau webhook
+            // gateway. Tenant tidak boleh mengaktifkan paketnya sendiri.
+            Response::error(
+                'FORBIDDEN',
+                \From\Core\I18n::t('Payments are verified by an admin or the gateway webhook.'),
+                403
             );
-            $res = SubscriptionService::changePlan($ownerId, (string) $payment['plan_code'], 'active');
-            AuditLogger::log($ownerId, 'billing.payment_verified', [
-                'payment_id' => $paymentId,
-                'reference_id' => $payment['reference_id'],
-                'plan_code' => $payment['plan_code'],
-            ]);
-            NotificationService::push(
-                $ownerId,
-                null,
-                'payment_verified',
-                'info',
-                'Pembayaran Terverifikasi — Paket ' . Config::plan((string) $payment['plan_code'])['name'] . ' Aktif',
-                'Pembayaran ' . $payment['reference_id'] . ' telah diverifikasi. Fitur paket Anda kini aktif penuh.'
-            );
-            Response::json([
-                'verified' => true,
-                'result' => $res,
-                'billing' => SubscriptionService::ensureUserBilling($ownerId),
-            ]);
             break;
 
         default:

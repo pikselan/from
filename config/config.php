@@ -140,6 +140,10 @@ $config = [
         'alert_cooldown_minutes' => 30,
         'ssl_expiry_warn_days' => 14,
     ],
+    'billing' => [
+        // Panjang uji coba paket berbayar (sekali per akun). 1–30 hari.
+        'trial_days' => max(1, min(30, (int) $env('BILLING_TRIAL_DAYS', '14'))),
+    ],
     'plans' => [
         'free' => [
             'code' => 'free',

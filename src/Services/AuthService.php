@@ -41,6 +41,10 @@ final class AuthService
         $requireVerification = (string) SettingsService::get('email.require_verification', '0') === '1';
         $hash = password_hash($password, defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_BCRYPT);
         $validStart = in_array($startPlan, ['free', 'starter', 'premium'], true) ? $startPlan : 'free';
+        if ($validStart !== 'free' && (string) SettingsService::get('billing.trial_enabled', '1') !== '1') {
+            // Uji coba paket berbayar dimatikan operator -> mulai dari Free.
+            $validStart = 'free';
+        }
         $subStatus = $validStart === 'free' ? 'active' : 'trial';
 
         Database::execute(
@@ -49,7 +53,12 @@ final class AuthService
             [$name, $email, $hash, $validStart, $validStart === 'free' ? 'none' : 'weekly', $requireVerification ? null : $now, $now, $now]
         );
         $userId = Database::lastInsertId();
-        SubscriptionService::changePlan($userId, $validStart, $subStatus);
+        // Memilih paket berbayar saat mendaftar = memakai uji coba gratis sekali pakai.
+        $trialDays = $validStart === 'free' ? null : SubscriptionService::trialDays();
+        SubscriptionService::changePlan($userId, $validStart, $subStatus, null, $trialDays);
+        if ($validStart !== 'free') {
+            Database::execute('UPDATE users SET trial_used_at = ?, updated_at = ? WHERE id = ?', [$now, $now, $userId]);
+        }
 
         // Accept pending team invitations for this email
         self::linkPendingTeamInvites($userId, $email);

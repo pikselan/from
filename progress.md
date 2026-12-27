@@ -379,3 +379,56 @@ Status Legenda: `[ ]` Belum mulai | `[-]` Sedang dikerjakan | `[x]` Selesai
   `chart.umd.js` di semua layout (publik, auth, dashboard, admin). Setelah build Tailwind atau perubahan JS,
   peramban langsung memuat aset terbaru tanpa perlu hard-refresh.
 
+
+---
+
+## Fase 13 — Langganan bergerbang: aktivasi hanya lewat pembayaran/webhook
+
+**Masalah.** Tombol paket di `/app/billing` memanggil `POST /api/billing.php {action: change_plan}` yang
+langsung menjalankan `SubscriptionService::changePlan()`. Tidak ada cek pembayaran, trial, atau peran admin,
+dan klien ikut mengirim `status` (`active|trial|expired`). Akibatnya tenant bisa bolak-balik Free → Starter →
+Premium tanpa membayar, kuota bulanan ikut ter-reset setiap kali, dan tenant bahkan punya aksi
+`verify_payment` untuk melunasi pembayarannya sendiri.
+
+**Perubahan**
+
+1. **Gerbang tunggal `SubscriptionService::requestPlanChange()`** (`mode` = `already_active|downgrade|trial|self_service|payment_required`):
+   - Turun paket (rank lebih rendah) dan kembali ke Free → **langsung berlaku**, tanpa pembayaran (aturan
+     downgrade/arsip domain tetap jalan dan tetap dicatat `subscription.plan_downgraded`).
+   - Naik paket / perpanjangan paket berbayar → **hanya** lewat `payment_logs` yang diverifikasi admin
+     (`AdminService::setPaymentStatus`, `payment.auto_activate_on_paid`) atau webhook gateway
+     (`BillingService::processBillingWebhook`, idempoten per `reference_id`). Tanpa itu API membalas
+     **402 `PAYMENT_REQUIRED`** berisi paket, harga, status trial, dan referensi invoice pending.
+   - Paket yang sama dan periodenya masih berjalan → `already_active` (tidak menagih ulang).
+   - Selama `status = trial`, berpindah ke paket berbayar lain **tetap butuh pembayaran** supaya trial tidak
+     bisa dipakai mendapat paket aktif 30 hari gratis; batal ke Free tetap instan.
+2. **Uji coba sekali pakai:** kolom baru `users.trial_used_at` (skema MySQL + SQLite + migrasi **VERSION 5**).
+   Trial berdurasi `BILLING_TRIAL_DAYS` (default 14, maks 30) dan hanya bisa dimulai sekali per akun —
+   percobaan kedua dibalas **403 `TRIAL_ALREADY_USED`**. Mendaftar langsung pada paket berbayar juga
+   menghabiskan jatah trial, dan bila `billing.trial_enabled = 0` pendaftaran otomatis mulai dari Free.
+3. **Saklar operator di `/admin/settings`** (grup baru **Billing & plans**):
+   - `billing.self_service_upgrade` (default **0**) — untuk demo/instalasi internal yang memang ingin
+     peralihan paket instan (mode `self_service`, audit `subscription.self_service_activated`).
+   - `billing.trial_enabled` (default **1**) — mematikan uji coba gratis.
+4. **API tenant dirapikan** (`public/api/billing.php`): `change_plan` sekarang menerima
+   `plan_code` + `use_trial` saja (tidak ada `status` dari klien), meneruskan ke `requestPlanChange()`, dan
+   memetakan hasilnya ke 402/403. Aksi `verify_payment` **dihapus** — verifikasi hanya di `/admin/payments`.
+5. **UI `/app/billing`**: banner "Cara aktivasi paket" (turun paket instan, paket berbayar setelah pembayaran
+   diverifikasi, plus status trial), kartu paket dengan CTA berbeda per kondisi (`Downgrade to Free`,
+   `Start 14-day free trial`, `Request <plan> upgrade`, atau `Activate <plan> now` saat self-service aktif),
+   badge **"Menunggu verifikasi"** berisi referensi invoice pending, tombol "Verify (Admin)" milik tenant
+   diganti label "Waiting for admin verification", dan semua label baru melewati `t()` + katalog `lang/id.php`.
+6. **Audit baru:** `subscription.upgrade_requires_payment`, `subscription.trial_started`,
+   `subscription.self_service_activated`, `subscription.plan_downgraded`.
+
+**Verifikasi**
+- Suite **444 assertion, 444 lulus**; grup baru **`billing_gate`** (36 assertion) menguji: upgrade tanpa
+  pembayaran tertahan, tidak ada baris `payment_logs` yang dibuat, referensi invoice pending terlihat,
+  aktivasi setelah admin menandai lunas, downgrade instan + audit, trial sekali pakai (termasuk trial →
+  paket berbayar lain), pendaftaran paket berbayar menghabiskan trial, saklar self-service/trial, API tidak
+  lagi membaca `status` klien, dan view tanpa tombol verifikasi.
+- HTTP E2E: register → `/app/billing` (banner + CTA) → `change_plan premium` **402** → `use_trial` **200
+  trial** → trial kedua **403** → `change_plan free` **200 downgrade** → `verify_payment` **403**;
+  `submit_manual_payment` → badge pending → admin `/admin/payments/{id}/paid` → paket aktif.
+- `/admin/settings` menampilkan grup **Billing & plans** dengan kedua saklar; halaman billing EN & ID tanpa
+  warning; `check_schema.php` BERSIH; lint 104/104 berkas.

@@ -47,6 +47,24 @@ $payments = Database::fetchAll(
     [$ownerId]
 );
 
+/** @var bool $selfServiceUpgrade */
+/** @var bool $trialAvailable */
+/** @var int $trialDays */
+/** @var string|null $trialUsedAt */
+$selfServiceUpgrade = (bool) ($selfServiceUpgrade ?? false);
+$trialAvailable = (bool) ($trialAvailable ?? false);
+$trialDays = (int) ($trialDays ?? 14);
+$trialUsedAt = $trialUsedAt ?? null;
+$currentRank = \From\Services\SubscriptionService::planRank($currentPlanCode);
+
+// Pembayaran yang masih menunggu verifikasi, per paket (badge di kartu paket).
+$pendingByPlan = [];
+foreach ($payments as $payRow) {
+    if ((string) $payRow['status'] === 'pending' && !isset($pendingByPlan[(string) $payRow['plan_code']])) {
+        $pendingByPlan[(string) $payRow['plan_code']] = $payRow;
+    }
+}
+
 $idr = static fn(int $n): string => $n === 0 ? 'Rp 0' : 'Rp ' . number_format($n, 0, ',', '.');
 ?>
 
@@ -155,6 +173,25 @@ $idr = static fn(int $n): string => $n === 0 ? 'Rp 0' : 'Rp ' . number_format($n
 
 <!-- Plan Matrix Cards -->
 <h2 class="text-base font-bold text-slate-900 dark:text-white mb-3"><?= t('Subscription plans') ?></h2>
+<?php if (!$selfServiceUpgrade): ?>
+    <div class="mb-4 rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200">
+        <div class="font-semibold"><?= t('How plan activation works') ?></div>
+        <ul class="mt-1.5 list-disc pl-4 space-y-0.5">
+            <li><?= t('Downgrades (including back to Free) take effect immediately.') ?></li>
+            <li><?= t('Paid plans activate only after a payment is verified by an admin or confirmed by the gateway webhook.') ?></li>
+            <?php if ($trialAvailable): ?>
+                <li><?= t('You can still start one free trial of :days days for any paid plan.', ['days' => $trialDays]) ?></li>
+            <?php elseif ($trialUsedAt !== null): ?>
+                <li><?= t('The one-time free trial was already used on :date — paid activation requires a verified payment.', ['date' => substr((string) $trialUsedAt, 0, 10)]) ?></li>
+            <?php endif; ?>
+        </ul>
+    </div>
+<?php else: ?>
+    <div class="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+        <div class="font-semibold"><?= t('Self-service plan switch is enabled') ?></div>
+        <p class="mt-1"><?= t('billing.self_service_upgrade is on, so tenants can activate paid plans without a payment. Turn it off in the admin configuration for production billing.') ?></p>
+    </div>
+<?php endif; ?>
 <div class="grid gap-5 lg:grid-cols-3 mb-8">
     <?php foreach ($allPlans as $code => $p): ?>
         <?php $isCurrent = ($code === $currentPlanCode); ?>
@@ -191,15 +228,49 @@ $idr = static fn(int $n): string => $n === 0 ? 'Rp 0' : 'Rp ' . number_format($n
                     <?php endif; ?>
                 </ul>
             </div>
-            <div class="mt-6">
+            <div class="mt-6 space-y-2">
+                <?php $pending = $pendingByPlan[$code] ?? null; ?>
+                <?php if ($pending !== null && !$isCurrent): ?>
+                    <div class="rounded-lg bg-amber-50 px-3 py-2 text-[11px] text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                        <?= t('Awaiting verification:') ?>
+                        <span class="font-mono"><?= Security::e((string) $pending['reference_id']) ?></span>
+                        &middot; <?= Security::e($idr((int) $pending['amount'])) ?>
+                    </div>
+                <?php endif; ?>
                 <?php if ($isCurrent): ?>
                     <button type="button" disabled class="w-full rounded-lg border border-slate-200 py-2 text-xs font-semibold text-slate-400 dark:border-slate-800"><?= t('Currently in use') ?></button>
-                <?php else: ?>
-                    <button type="button" class="change-plan-btn w-full <?= $code === 'free' ? 'from-btn-secondary' : 'from-btn-primary' ?> text-xs"
+                <?php elseif ($code === 'free' || \From\Services\SubscriptionService::planRank($code) < $currentRank): ?>
+                    <button type="button" class="change-plan-btn w-full from-btn-secondary text-xs"
                             data-plan="<?= Security::e($code) ?>"
+                            data-mode="downgrade"
                             data-csrf="<?= Security::e($csrfToken) ?>">
-                        <?= $code === 'free' ? 'Downgrade ke Free' : 'Pilih Paket ' . Security::e((string) $p['name']) ?>
+                        <?= $code === 'free' ? t('Downgrade to Free') : t('Switch to :plan', ['plan' => (string) $p['name']]) ?>
                     </button>
+                    <p class="text-center text-[10px] text-slate-400"><?= t('Takes effect immediately.') ?></p>
+                <?php elseif ($selfServiceUpgrade): ?>
+                    <button type="button" class="change-plan-btn w-full from-btn-primary text-xs"
+                            data-plan="<?= Security::e($code) ?>"
+                            data-mode="activate"
+                            data-csrf="<?= Security::e($csrfToken) ?>">
+                        <?= t('Activate :plan now', ['plan' => (string) $p['name']]) ?>
+                    </button>
+                <?php else: ?>
+                    <?php if ($trialAvailable): ?>
+                        <button type="button" class="trial-plan-btn w-full from-btn-secondary text-xs"
+                                data-plan="<?= Security::e($code) ?>"
+                                data-csrf="<?= Security::e($csrfToken) ?>">
+                            <?= t('Start :days-day free trial', ['days' => $trialDays]) ?>
+                        </button>
+                    <?php endif; ?>
+                    <button type="button" class="request-plan-btn w-full from-btn-primary text-xs"
+                            data-plan="<?= Security::e($code) ?>"
+                            data-plan-name="<?= Security::e((string) $p['name']) ?>"
+                            data-amount="<?= Security::e($idr((int) $p['price_idr'])) ?>" <?= $paymentEnabled ? '' : 'disabled' ?>>
+                        <?= t('Request :plan upgrade', ['plan' => (string) $p['name']]) ?>
+                    </button>
+                    <p class="text-center text-[10px] text-slate-400">
+                        <?= $paymentEnabled ? t('Active after the payment is verified.') : t('Payment is disabled by the operator.') ?>
+                    </p>
                 <?php endif; ?>
             </div>
         </div>
@@ -300,11 +371,7 @@ $idr = static fn(int $n): string => $n === 0 ? 'Rp 0' : 'Rp ' . number_format($n
                                 </td>
                                 <td class="py-2.5">
                                     <?php if ($pay['status'] === 'pending'): ?>
-                                        <button type="button" class="verify-pay-btn text-emerald-600 hover:underline font-semibold dark:text-emerald-400"
-                                                data-payment-id="<?= (int) $pay['id'] ?>"
-                                                data-csrf="<?= Security::e($csrfToken) ?>">
-                                            <?= t('Verify (Admin)') ?>
-                                        </button>
+                                        <span class="text-[11px] font-medium text-amber-600 dark:text-amber-400"><?= t('Waiting for admin verification') ?></span>
                                     <?php else: ?>
                                         <span class="text-slate-400 text-[11px]"><?= Security::e((string) ($pay['verified_at'] ?? '-')) ?></span>
                                     <?php endif; ?>
@@ -332,24 +399,77 @@ $idr = static fn(int $n): string => $n === 0 ? 'Rp 0' : 'Rp ' . number_format($n
         }).then(function (r) { return r.json(); });
     }
 
+    function toast(message, type) {
+        if (window.FromApp) window.FromApp.toast(message, type);
+    }
+
+    // Arahkan ke formulir konfirmasi pembayaran dengan paket sudah terpilih.
+    function focusManualPayment(planCode, message) {
+        var form = document.getElementById('manualPaymentForm');
+        var select = form ? form.querySelector('select[name="plan_code"]') : null;
+        if (select && planCode) {
+            select.value = planCode;
+        }
+        if (form) {
+            form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            if (select) select.focus({ preventScroll: true });
+        }
+        if (message) toast(message, 'info');
+    }
+
+    function submitPlanChange(btn, payload, successMessage) {
+        btn.disabled = true;
+        postBilling(payload).then(function (j) {
+            if (j.ok) {
+                var result = j.result || {};
+                var locked = result.locked_domains ? result.locked_domains : 0;
+                var msg = successMessage || (result.mode === 'downgrade' ? t('The plan was switched.') : t('The plan is active.'));
+                if (locked > 0) {
+                    msg += ' ' + t('Excess domains were locked — choose the active ones below.');
+                }
+                toast(msg, 'success');
+                setTimeout(function () { window.location.reload(); }, 700);
+                return;
+            }
+            var err = j.error || {};
+            if (err.code === 'PAYMENT_REQUIRED') {
+                var details = err.details || {};
+                focusManualPayment(details.plan_code, err.message);
+            } else {
+                toast(err.message || t('Failed to change the plan.'), 'error');
+            }
+            btn.disabled = false;
+        }).catch(function () {
+            toast(t('Failed to change the plan.'), 'error');
+            btn.disabled = false;
+        });
+    }
+
     document.querySelectorAll('.change-plan-btn').forEach(function (btn) {
         btn.addEventListener('click', function () {
-            var planCode = btn.getAttribute('data-plan');
-            btn.disabled = true;
-            postBilling({ action: 'change_plan', plan_code: planCode, status: 'active' }).then(function (j) {
-                if (j.ok) {
-                    var locked = j.result && j.result.locked_domains ? j.result.locked_domains : 0;
-                    if (locked > 0) {
-                        if (window.FromApp) window.FromApp.toast('Paket diubah ke ' + planCode + '. ' + locked + ' domain berlebih dikunci — silakan pilih domain aktif.', 'info');
-                    } else {
-                        if (window.FromApp) window.FromApp.toast('Paket berhasil diubah ke ' + planCode + '.', 'success');
-                    }
-                    setTimeout(function () { window.location.reload(); }, 600);
-                } else {
-                    if (window.FromApp) window.FromApp.toast((j.error && j.error.message) || t('Failed to change the plan.'), 'error');
-                    btn.disabled = false;
-                }
-            });
+            submitPlanChange(btn, { action: 'change_plan', plan_code: btn.getAttribute('data-plan') });
+        });
+    });
+
+    document.querySelectorAll('.trial-plan-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            submitPlanChange(
+                btn,
+                { action: 'change_plan', plan_code: btn.getAttribute('data-plan'), use_trial: true },
+                t('The free trial is active. Paid activation needs a verified payment afterwards.')
+            );
+        });
+    });
+
+    document.querySelectorAll('.request-plan-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            focusManualPayment(
+                btn.getAttribute('data-plan'),
+                t('Fill in the transfer reference for the :plan plan (:amount). The plan activates after the admin verifies it.', {
+                    plan: btn.getAttribute('data-plan-name') || btn.getAttribute('data-plan'),
+                    amount: btn.getAttribute('data-amount') || ''
+                })
+            );
         });
     });
 
@@ -363,7 +483,7 @@ $idr = static fn(int $n): string => $n === 0 ? 'Rp 0' : 'Rp ' . number_format($n
             });
             postBilling({ action: 'downgrade_select', keep_site_ids: ids }).then(function (j) {
                 if (j.ok) {
-                    if (window.FromApp) window.FromApp.toast('Pilihan domain aktif berhasil disimpan.', 'success');
+                    toast(t('Active domain selection saved.'), 'success');
                     setTimeout(function () { window.location.reload(); }, 500);
                 } else {
                     if (window.FromApp) window.FromApp.toast((j.error && j.error.message) || t('Failed to save the domain selection.'), 'error');
@@ -384,7 +504,7 @@ $idr = static fn(int $n): string => $n === 0 ? 'Rp 0' : 'Rp ' . number_format($n
                 notes: fd.get('notes')
             }).then(function (j) {
                 if (j.ok) {
-                    if (window.FromApp) window.FromApp.toast('Konfirmasi pembayaran dikirim.', 'success');
+                    toast(t('Payment confirmation sent. An admin will verify it.'), 'success');
                     setTimeout(function () { window.location.reload(); }, 500);
                 } else {
                     if (window.FromApp) window.FromApp.toast((j.error && j.error.message) || t('Failed to send the payment.'), 'error');
@@ -393,19 +513,6 @@ $idr = static fn(int $n): string => $n === 0 ? 'Rp 0' : 'Rp ' . number_format($n
         });
     }
 
-    document.querySelectorAll('.verify-pay-btn').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            var pid = parseInt(btn.getAttribute('data-payment-id'), 10);
-            postBilling({ action: 'verify_payment', payment_id: pid }).then(function (j) {
-                if (j.ok) {
-                    if (window.FromApp) window.FromApp.toast('Pembayaran terverifikasi & paket diaktifkan!', 'success');
-                    setTimeout(function () { window.location.reload(); }, 500);
-                } else {
-                    if (window.FromApp) window.FromApp.toast((j.error && j.error.message) || t('Verification failed.'), 'error');
-                }
-            });
-        });
-    });
 })();
 </script>
 

@@ -78,7 +78,7 @@ foreach (array_slice($argv ?? [], 1) as $arg) {
     } elseif ($arg === '--verbose' || $arg === '-v') {
         $options['verbose'] = true;
     } elseif ($arg === '--help' || $arg === '-h') {
-        echo "Usage: php tests/run_tests.php [--verbose] [--group=schema|core|plans|auth|sites|analytics|billing|monitoring|audits|settings|admin|config|reports|ops]\n";
+        echo "Usage: php tests/run_tests.php [--verbose] [--group=schema|core|plans|auth|sites|analytics|billing|billing_gate|monitoring|audits|settings|admin|config|reports|ops]\n";
         exit(0);
     }
 }
@@ -580,6 +580,140 @@ if ($shouldRun('billing')) {
     $suite->assertThrows('billing: webhook config requires premium plan', \DomainException::class, static fn() => BillingService::updateWebhookConfig($userId, 'starter', 'https://example.com/hook', 'x'));
     $suite->assertThrows('billing: webhook config blocks SSRF targets', \InvalidArgumentException::class, static fn() => BillingService::updateWebhookConfig($userId, 'premium', 'http://127.0.0.1:9000/hook', 'x'));
     $suite->assertThrows('billing: team invites require premium plan', \DomainException::class, static fn() => BillingService::inviteTeamMember($userId, 'starter', 'member@example.test', 'viewer'));
+}
+
+// ---------------------------------------------------------------------------
+// 6b. Gated plan changes: payment-required upgrades, one-time trial, downgrades
+// ---------------------------------------------------------------------------
+if ($shouldRun('billing_gate')) {
+    $suite->startGroup('billing_gate');
+
+    // Admin actor for the payment verification path (used by /admin/payments).
+    $adminActor = (int) (AuthService::register('Gate Admin', 'gate.admin@example.test', 'SecretFrom2026!')['user_id'] ?? 0);
+    Database::execute('UPDATE users SET is_admin = 1 WHERE id = ?', [$adminActor]);
+    $suite->assertTrue('gate: admin actor available for payment verification', $adminActor > 0);
+
+    $gateUser = (int) (AuthService::register('Gate Tenant', 'gate.tenant@example.test', 'SecretFrom2026!')['user_id'] ?? 0);
+    $suite->assertTrue('gate: tenant registered on free plan', $gateUser > 0
+        && SubscriptionService::ensureUserBilling($gateUser)['plan']['code'] === 'free');
+    $suite->assertSame('gate: self-service switch is off by default', '0', SettingsService::get('billing.self_service_upgrade', 'missing'));
+    $suite->assertTrue('gate: fresh account is offered one trial', SubscriptionService::trialAvailable($gateUser));
+    $suite->assertTrue('gate: trial length is bounded (1-30 days)', SubscriptionService::trialDays() >= 1 && SubscriptionService::trialDays() <= 30, SubscriptionService::trialDays());
+
+    // --- Upgrade without a payment must never activate the plan ---------------
+    $blocked = SubscriptionService::requestPlanChange($gateUser, 'premium');
+    $suite->assertSame('gate: upgrade without payment returns payment_required', 'payment_required', $blocked['mode']);
+    $suite->assertTrue('gate: blocked upgrade flags payment_required', (bool) $blocked['payment_required']);
+    $suite->assertFalse('gate: blocked upgrade reports no change', (bool) $blocked['changed']);
+    $suite->assertSame('gate: blocked upgrade keeps the free plan', 'free', SubscriptionService::ensureUserBilling($gateUser)['plan']['code']);
+    $suite->assertSame('gate: blocked upgrade writes no payment row', 0, (int) Database::fetchValue('SELECT COUNT(*) FROM payment_logs WHERE user_id = ?', [$gateUser]));
+    $suite->assertSame('gate: blocked upgrade is audited', 1, (int) Database::fetchValue(
+        "SELECT COUNT(*) FROM audit_logs WHERE user_id = ? AND action = 'subscription.upgrade_requires_payment'", [$gateUser]
+    ));
+    $suite->assertSame('gate: unknown plan is rejected', 'x', (static function () use ($gateUser): string {
+        try {
+            SubscriptionService::requestPlanChange($gateUser, 'ultimate');
+        } catch (\InvalidArgumentException) {
+            return 'x';
+        }
+        return 'no-exception';
+    })());
+
+    // --- A pending invoice is surfaced but still does not activate -----------
+    $now = Database::nowUtc();
+    Database::execute(
+        "INSERT INTO payment_logs (user_id, amount, plan_code, payment_method, reference_id, status, notes, created_at)
+         VALUES (?, ?, 'premium', 'manual_bca', 'GATE-PENDING-1', 'pending', 'menunggu verifikasi', ?)",
+        [$gateUser, 100000, $now]
+    );
+    $withPending = SubscriptionService::requestPlanChange($gateUser, 'premium');
+    $suite->assertSame('gate: pending invoice reference is surfaced', 'GATE-PENDING-1', (string) ($withPending['pending_payment']['reference_id'] ?? ''));
+    $suite->assertSame('gate: pending invoice still does not activate', 'payment_required', $withPending['mode']);
+    $suite->assertSame('gate: pending invoice keeps the free plan', 'free', SubscriptionService::ensureUserBilling($gateUser)['plan']['code']);
+
+    // --- Activation only through payment_logs (admin verification) -----------
+    $paymentId = (int) Database::fetchValue('SELECT id FROM payment_logs WHERE reference_id = ?', ['GATE-PENDING-1']);
+    $verify = AdminService::setPaymentStatus($adminActor, $paymentId, 'paid');
+    $suite->assertTrue('gate: admin marks the invoice as paid', (bool) ($verify['ok'] ?? false), $verify);
+    $suite->assertSame('gate: verified payment activates the plan', 'premium', SubscriptionService::ensureUserBilling($gateUser)['plan']['code']);
+    $suite->assertSame('gate: invoice stored as paid', 'paid', (string) Database::fetchValue('SELECT status FROM payment_logs WHERE id = ?', [$paymentId]));
+
+    // --- Downgrades stay instant and never need a payment --------------------
+    $down = SubscriptionService::requestPlanChange($gateUser, 'starter');
+    $suite->assertSame('gate: downgrade applies immediately', 'downgrade', $down['mode']);
+    $suite->assertSame('gate: downgrade lands on starter', 'starter', SubscriptionService::ensureUserBilling($gateUser)['plan']['code']);
+    $suite->assertSame('gate: downgrade is audited', 1, (int) Database::fetchValue(
+        "SELECT COUNT(*) FROM audit_logs WHERE user_id = ? AND action = 'subscription.plan_downgraded'", [$gateUser]
+    ));
+    $suite->assertSame('gate: free plan is reachable without payment', 'downgrade', SubscriptionService::requestPlanChange($gateUser, 'free')['mode']);
+    $suite->assertSame('gate: tenant is back on free', 'free', SubscriptionService::ensureUserBilling($gateUser)['plan']['code']);
+    $suite->assertSame('gate: same plan on free is a no-op', 'already_active', SubscriptionService::requestPlanChange($gateUser, 'free')['mode']);
+
+    // --- One-time trial ------------------------------------------------------
+    $trialUser = (int) (AuthService::register('Trial Tenant', 'trial.tenant@example.test', 'SecretFrom2026!')['user_id'] ?? 0);
+    $trial = SubscriptionService::requestPlanChange($trialUser, 'starter', true);
+    $suite->assertSame('gate: first trial starts', 'trial', $trial['mode']);
+    $suite->assertSame('gate: trial subscription status stored', 'trial', (string) (SubscriptionService::ensureUserBilling($trialUser)['subscription']['status'] ?? ''));
+    $suite->assertTrue('gate: trial date is recorded on the user', SubscriptionService::trialUsedAt($trialUser) !== null);
+    $suite->assertFalse('gate: trial is consumed', (bool) $trial['trial_available']);
+    $trialEnd = (string) (SubscriptionService::ensureUserBilling($trialUser)['subscription']['current_period_end'] ?? '');
+    $trialEndDays = (int) round(((strtotime($trialEnd . ' UTC') ?: 0) - time()) / 86400);
+    $suite->assertTrue('gate: trial period equals the configured length', abs($trialEndDays - SubscriptionService::trialDays()) <= 1, [$trialEndDays, SubscriptionService::trialDays()]);
+    $suite->assertThrows('gate: second trial is refused', \DomainException::class, static fn() => SubscriptionService::requestPlanChange($trialUser, 'premium', true));
+    $suite->assertSame('gate: upgrade after the trial still needs payment', 'payment_required', SubscriptionService::requestPlanChange($trialUser, 'premium')['mode']);
+    $suite->assertSame('gate: trial tenant cannot double-start', 'starter', SubscriptionService::ensureUserBilling($trialUser)['plan']['code']);
+    // Trial Starter -> Premium tidak boleh jadi "downgrade gratis" 30 hari.
+    $suite->assertSame('gate: switching to another paid plan during a trial needs payment', 'payment_required', SubscriptionService::requestPlanChange($trialUser, 'premium')['mode']);
+    $trialDowngradeUser = (int) (AuthService::register('Trial Downgrader', 'trial.downgrader@example.test', 'SecretFrom2026!')['user_id'] ?? 0);
+    SubscriptionService::requestPlanChange($trialDowngradeUser, 'premium', true);
+    $suite->assertSame('gate: trial -> free cancellation stays instant', 'downgrade', SubscriptionService::requestPlanChange($trialDowngradeUser, 'free')['mode']);
+
+    // Registering directly on a paid plan consumes the single trial.
+    $regPaid = (int) (AuthService::register('Trial At Signup', 'trial.signup@example.test', 'SecretFrom2026!', 'premium')['user_id'] ?? 0);
+    $suite->assertSame('gate: signup on a paid plan consumes the trial', 'premium', SubscriptionService::ensureUserBilling($regPaid)['plan']['code']);
+    $suite->assertTrue('gate: signup trial is recorded', SubscriptionService::trialUsedAt($regPaid) !== null);
+    $suite->assertThrows('gate: signup trial cannot be reused', \DomainException::class, static fn() => SubscriptionService::requestPlanChange($regPaid, 'starter', true));
+
+    // --- Operator switch: billing.self_service_upgrade -----------------------
+    SettingsService::save(['billing.self_service_upgrade' => '1'], $adminActor);
+    $suite->assertTrue('gate: operator switch is readable', SubscriptionService::selfServiceUpgradeAllowed());
+    $selfServiceUser = (int) (AuthService::register('Self Service', 'self.service@example.test', 'SecretFrom2026!')['user_id'] ?? 0);
+    $direct = SubscriptionService::requestPlanChange($selfServiceUser, 'premium');
+    $suite->assertSame('gate: self-service switch activates immediately', 'self_service', $direct['mode']);
+    $suite->assertSame('gate: self-service upgrade applied', 'premium', SubscriptionService::ensureUserBilling($selfServiceUser)['plan']['code']);
+    $suite->assertSame('gate: self-service upgrade is audited', 1, (int) Database::fetchValue(
+        "SELECT COUNT(*) FROM audit_logs WHERE user_id = ? AND action = 'subscription.self_service_activated'", [$selfServiceUser]
+    ));
+    SettingsService::save(['billing.self_service_upgrade' => '0'], $adminActor);
+    $gateRestoredUser = (int) (AuthService::register('Gate Restored', 'gate.restored@example.test', 'SecretFrom2026!')['user_id'] ?? 0);
+    $suite->assertSame('gate: turning the switch off restores payment gating', 'payment_required', SubscriptionService::requestPlanChange($gateRestoredUser, 'premium')['mode']);
+
+    // --- Trial can be disabled by the operator -------------------------------
+    SettingsService::save(['billing.trial_enabled' => '0'], $adminActor);
+    $noTrialUser = (int) (AuthService::register('No Trial', 'no.trial@example.test', 'SecretFrom2026!')['user_id'] ?? 0);
+    $suite->assertFalse('gate: operator can disable trials', SubscriptionService::trialAvailable($noTrialUser));
+    $suite->assertThrows('gate: disabled trial is refused', \DomainException::class, static fn() => SubscriptionService::requestPlanChange($noTrialUser, 'starter', true));
+    $signupNoTrial = (int) (AuthService::register('No Trial Signup', 'no.trial.signup@example.test', 'SecretFrom2026!', 'premium')['user_id'] ?? 0);
+    $suite->assertSame('gate: signup falls back to free when trials are off', 'free', SubscriptionService::ensureUserBilling($signupNoTrial)['plan']['code']);
+    SettingsService::save(['billing.trial_enabled' => '1'], $adminActor);
+
+    // --- Tenant API never trusts a client supplied status -------------------
+    $apiSource = (string) file_get_contents($rootDir . '/public/api/billing.php');
+    $suite->assertFalse('gate: api stops reading plan status from the client', str_contains($apiSource, "\$body['status']"));
+    $suite->assertContains('gate: api routes plan changes through the gate', 'requestPlanChange', $apiSource);
+    $suite->assertContains('gate: api answers PAYMENT_REQUIRED for gated upgrades', "'PAYMENT_REQUIRED'", $apiSource);
+    $suite->assertContains('gate: tenant api cannot self-verify payments', "'Payments are verified by an admin or the gateway webhook.'", $apiSource);
+    $viewSource = (string) file_get_contents($rootDir . '/src/Views/dashboard/billing.php');
+    $suite->assertFalse('gate: billing view has no tenant verify button', str_contains($viewSource, 'verify-pay-btn'));
+    $suite->assertContains('gate: billing view explains the activation policy', 'How plan activation works', $viewSource);
+    $registerSource = (string) file_get_contents($rootDir . '/src/Views/auth/register.php');
+    $suite->assertContains('gate: signup copy reflects the configured trial length', ':days-day free trial', $registerSource);
+    $suite->assertContains('gate: signup copy states the trial is one-time', 'once per account', $registerSource);
+    $suite->assertContains('gate: signup honours billing.trial_enabled', 'billing.trial_enabled', (string) file_get_contents($rootDir . '/public/index.php'));
+
+    // Kembalikan jumlah superadmin agar grup 'admin' (guard rail anti lock-out) tetap valid.
+    Database::execute('UPDATE users SET is_admin = 0 WHERE id = ?', [$adminActor]);
+    $suite->assertSame('gate: admin actor demoted after the payment tests', 0, (int) Database::fetchValue('SELECT is_admin FROM users WHERE id = ?', [$adminActor]));
 }
 
 // ---------------------------------------------------------------------------

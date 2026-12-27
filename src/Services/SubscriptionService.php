@@ -241,7 +241,7 @@ final class SubscriptionService
      * Change or activate user's plan and automatically apply Downgrade Rule (Invariant #6) or quota reset on upgrade.
      * @return array<string, mixed>
      */
-    public static function changePlan(int $userId, string $newPlanCode, string $status = 'active', ?string $oldPlanCodeOverride = null): array
+    public static function changePlan(int $userId, string $newPlanCode, string $status = 'active', ?string $oldPlanCodeOverride = null, ?int $periodDays = null): array
     {
         $plans = Config::plans();
         if (!isset($plans[$newPlanCode])) {
@@ -257,7 +257,8 @@ final class SubscriptionService
         Database::execute('UPDATE users SET plan_code = ?, updated_at = ? WHERE id = ?', [$newPlanCode, $now, $userId]);
 
         $sub = $current['subscription'];
-        $newPeriodEnd = $newPlanCode === 'free' ? Database::dateAddUtc($now, '+365 days') : Database::dateAddUtc($now, '+30 days');
+        $cycleDays = $periodDays !== null ? max(1, $periodDays) : 30;
+        $newPeriodEnd = $newPlanCode === 'free' ? Database::dateAddUtc($now, '+365 days') : Database::dateAddUtc($now, '+' . $cycleDays . ' days');
 
         if ($sub === null || empty($sub['id'])) {
             Database::execute(
@@ -275,7 +276,7 @@ final class SubscriptionService
                     $baseTime = $existingEnd;
                 }
             }
-            $targetEnd = $newPlanCode === 'free' ? Database::dateAddUtc($now, '+365 days') : Database::dateAddUtc($baseTime, '+30 days');
+            $targetEnd = $newPlanCode === 'free' ? Database::dateAddUtc($now, '+365 days') : Database::dateAddUtc($baseTime, '+' . $cycleDays . ' days');
 
             Database::execute(
                 'UPDATE subscriptions
@@ -360,6 +361,219 @@ final class SubscriptionService
             'locked_domains' => $lockedCount,
             'downgrade_pending_selection' => $lockedCount > 0,
         ];
+    }
+
+    // -----------------------------------------------------------------------
+    // Self-service plan changes (gated)
+    // -----------------------------------------------------------------------
+
+    /** Panjang uji coba paket berbayar (hari) — satu kali per akun. */
+    public static function trialDays(): int
+    {
+        return max(1, min(30, (int) Config::get('billing.trial_days', 14)));
+    }
+
+    /**
+     * Peralihan paket mandiri hanya boleh mengaktifkan paket berbayar tanpa
+     * pembayaran bila operator menyalakannya (demo / instalasi internal).
+     */
+    public static function selfServiceUpgradeAllowed(): bool
+    {
+        return (string) SettingsService::get('billing.self_service_upgrade', '0') === '1';
+    }
+
+    public static function trialUsedAt(int $userId): ?string
+    {
+        $row = Database::fetchOne('SELECT trial_used_at FROM users WHERE id = ?', [$userId]);
+        $value = $row === null ? null : ($row['trial_used_at'] ?? null);
+        return ($value === null || (string) $value === '') ? null : (string) $value;
+    }
+
+    /** Uji coba gratis tersedia sekali per akun (dan bisa dimatikan operator). */
+    public static function trialAvailable(int $userId): bool
+    {
+        if ((string) SettingsService::get('billing.trial_enabled', '1') !== '1') {
+            return false;
+        }
+        return self::trialUsedAt($userId) === null;
+    }
+
+    /**
+     * @return array{id: int, reference_id: string, amount: int, status: string, created_at: string}|null
+     */
+    public static function pendingPaymentFor(int $userId, string $planCode): ?array
+    {
+        $row = Database::fetchOne(
+            "SELECT id, reference_id, amount, status, created_at FROM payment_logs
+             WHERE user_id = ? AND plan_code = ? AND status = 'pending'
+             ORDER BY id DESC LIMIT 1",
+            [$userId, $planCode]
+        );
+        if ($row === null) {
+            return null;
+        }
+        return [
+            'id' => (int) $row['id'],
+            'reference_id' => (string) $row['reference_id'],
+            'amount' => (int) $row['amount'],
+            'status' => (string) $row['status'],
+            'created_at' => (string) $row['created_at'],
+        ];
+    }
+
+    /**
+     * Satu-satunya pintu masuk perubahan paket dari sisi tenant.
+     *
+     * Aturan:
+     *  - Turun paket (termasuk ke Free) langsung berlaku, tanpa pembayaran.
+     *  - Naik paket / perpanjangan paket berbayar hanya diaktifkan lewat
+     *    `payment_logs` (diverifikasi admin) atau webhook gateway, kecuali
+     *    setting `billing.self_service_upgrade` dinyalakan operator.
+     *  - Uji coba gratis hanya sekali per akun (`users.trial_used_at`).
+     *
+     * @return array<string, mixed> `mode` = already_active|downgrade|trial|self_service|payment_required
+     */
+    public static function requestPlanChange(int $userId, string $newPlanCode, bool $useTrial = false): array
+    {
+        $plans = Config::plans();
+        $newPlanCode = strtolower(trim($newPlanCode));
+        if (!isset($plans[$newPlanCode])) {
+            throw new \InvalidArgumentException(I18n::t('Unknown plan: ') . $newPlanCode);
+        }
+
+        $current = self::ensureUserBilling($userId);
+        $currentCode = (string) ($current['plan']['code'] ?? 'free');
+        $sub = $current['subscription'] ?? [];
+        $subStatus = (string) ($sub['status'] ?? 'active');
+        $newPlan = $plans[$newPlanCode];
+
+        $result = [
+            'mode' => 'already_active',
+            'current_plan' => $currentCode,
+            'plan_code' => $newPlanCode,
+            'plan_name' => (string) $newPlan['name'],
+            'amount_idr' => (int) $newPlan['price_idr'],
+            'status' => $subStatus,
+            'changed' => false,
+            'payment_required' => false,
+            'trial_available' => self::trialAvailable($userId),
+            'trial_days' => self::trialDays(),
+            'trial_ends_at' => null,
+            'pending_payment' => self::pendingPaymentFor($userId, $newPlanCode),
+            'locked_domains' => 0,
+            'downgrade_pending_selection' => false,
+            'message' => '',
+        ];
+
+        // Paket yang sama dan periodenya masih berjalan → tidak ada yang perlu diubah.
+        if ($newPlanCode === $currentCode && $newPlanCode !== 'free' && in_array($subStatus, ['active', 'trial'], true)) {
+            $endTs = strtotime((string) ($sub['current_period_end'] ?? '') . ' UTC') ?: 0;
+            if ($endTs > time()) {
+                return array_merge($result, ['message' => I18n::t('This plan is already active.')]);
+            }
+        }
+
+        // Sudah di Free dan tetap memilih Free -> tidak ada perubahan.
+        if ($newPlanCode === 'free' && $currentCode === 'free') {
+            return array_merge($result, ['message' => I18n::t('This plan is already active.')]);
+        }
+
+        // Permintaan uji coba yang tidak lagi tersedia selalu ditolak, apa pun arah paketnya.
+        if ($useTrial && !self::trialAvailable($userId)) {
+            throw new \DomainException(I18n::t('The one-time free trial for this account has already been used.'));
+        }
+
+        $isDowngrade = self::planRank($newPlanCode) < self::planRank($currentCode);
+        $leavingPaidPlan = $newPlanCode === 'free' && $currentCode !== 'free';
+        // Selama masa uji coba, berpindah ke paket berbayar lain bukan "turun paket":
+        // tanpa aturan ini, trial Premium bisa dipakai untuk mendapat Starter aktif
+        // 30 hari gratis. Batal ke Free tetap boleh kapan saja.
+        $trialSwitchToPaid = $subStatus === 'trial' && $newPlanCode !== 'free';
+
+        // 1. Turun paket & pembatalan ke Free: langsung berlaku.
+        if (($isDowngrade || $leavingPaidPlan) && !$trialSwitchToPaid) {
+            $res = self::changePlan($userId, $newPlanCode, 'active');
+            AuditLogger::log($userId, 'subscription.plan_downgraded', [
+                'from_plan' => $currentCode,
+                'to_plan' => $newPlanCode,
+                'source' => 'self_service',
+                'locked_domains' => (int) ($res['locked_domains'] ?? 0),
+            ]);
+            return array_merge($result, [
+                'mode' => 'downgrade',
+                'status' => 'active',
+                'changed' => true,
+                'pending_payment' => null,
+                'locked_domains' => (int) ($res['locked_domains'] ?? 0),
+                'downgrade_pending_selection' => (bool) ($res['downgrade_pending_selection'] ?? false),
+                'message' => I18n::t('The plan was switched. Paid features are activated only after payment.'),
+            ]);
+        }
+
+        // 2. Uji coba gratis (sekali per akun).
+        if ($useTrial) {
+            $days = self::trialDays();
+            $now = Database::nowUtc();
+            self::changePlan($userId, $newPlanCode, 'trial', null, $days);
+            Database::execute('UPDATE users SET trial_used_at = ?, updated_at = ? WHERE id = ?', [$now, $now, $userId]);
+            $trialEnd = Database::fetchValue('SELECT current_period_end FROM subscriptions WHERE user_id = ?', [$userId]);
+            AuditLogger::log($userId, 'subscription.trial_started', [
+                'from_plan' => $currentCode,
+                'to_plan' => $newPlanCode,
+                'days' => $days,
+                'trial_ends_at' => $trialEnd,
+            ]);
+            NotificationService::push(
+                $userId,
+                null,
+                'trial_started',
+                'info',
+                I18n::t('Free trial started'),
+                I18n::t(
+                    'Your :plan trial is active for :days days. Paid activation requires a verified payment afterwards.',
+                    ['plan' => (string) $newPlan['name'], 'days' => $days]
+                )
+            );
+            return array_merge($result, [
+                'mode' => 'trial',
+                'status' => 'trial',
+                'changed' => true,
+                'trial_available' => false,
+                'trial_days' => $days,
+                'trial_ends_at' => $trialEnd === null ? null : (string) $trialEnd,
+                'pending_payment' => null,
+                'message' => I18n::t('Trial activated.'),
+            ]);
+        }
+
+        // 3. Operator membuka peralihan mandiri (demo / instalasi internal).
+        if (self::selfServiceUpgradeAllowed()) {
+            self::changePlan($userId, $newPlanCode, 'active');
+            AuditLogger::log($userId, 'subscription.self_service_activated', [
+                'from_plan' => $currentCode,
+                'to_plan' => $newPlanCode,
+                'amount_idr' => (int) $newPlan['price_idr'],
+            ]);
+            return array_merge($result, [
+                'mode' => 'self_service',
+                'status' => 'active',
+                'changed' => true,
+                'message' => I18n::t('The plan was switched.'),
+            ]);
+        }
+
+        // 4. Default aman: aktivasi hanya lewat payment_logs / webhook.
+        AuditLogger::log($userId, 'subscription.upgrade_requires_payment', [
+            'from_plan' => $currentCode,
+            'to_plan' => $newPlanCode,
+            'amount_idr' => (int) $newPlan['price_idr'],
+            'pending_reference' => $result['pending_payment']['reference_id'] ?? null,
+        ]);
+        return array_merge($result, [
+            'mode' => 'payment_required',
+            'payment_required' => true,
+            'message' => I18n::t('Paid plans activate only after the payment is verified.'),
+        ]);
     }
 
     /**

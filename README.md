@@ -66,6 +66,9 @@ Judul tab memakai format `{Halaman} · From — Web Analytics & Monitoring` lewa
    - **Anti-Boncos & Grace Period (Invariant #5):** Saat kuota bulanan mencapai 100%, sistem memberikan *grace period* 3 hari (dengan notifikasi dashboard) sebelum mem-pause pencatatan baru (`429`).
    - **Downgrade Rule (Invariant #6):** Penurunan paket otomatis mengunci/nonaktifkan domain berlebih secara deterministik dan menyediakan alur interaktif pemilihan domain aktif/arsip di dashboard.
    - **Siklus Billing:** Status `trial`, `active`, `past_due`, `expired`, verifikasi pembayaran manual (`payment_logs`), serta webhook gateway idempoten (`POST /api/billing-webhook.php`).
+   - **Aktivasi paket bergerbang (`SubscriptionService::requestPlanChange`):** tombol paket di `/app/billing` tidak pernah lagi mengaktifkan paket berbayar secara langsung. Turun paket (termasuk ke Free) berlaku seketika; naik paket/perpanjangan hanya aktif lewat `payment_logs` yang **diverifikasi admin** atau **webhook gateway**. Status langganan tidak pernah dibaca dari klien, dan tenant tidak lagi punya aksi `verify_payment` (hanya admin di `/admin/payments`).
+   - **Uji coba sekali pakai:** setiap akun punya tepat satu trial paket berbayar (`users.trial_used_at`, durasi `BILLING_TRIAL_DAYS`, default 14 hari, maks 30). Masa trial tidak bisa dipakai untuk "pindah" ke paket berbayar lain secara gratis — pindah paket saat trial tetap butuh pembayaran, sedangkan batal ke Free tetap instan.
+   - **Saklar operator:** grup konfigurasi **Billing & plans** di `/admin/settings` menyediakan `billing.self_service_upgrade` (default **off**) untuk demo/instalasi internal yang memang ingin peralihan paket instan, dan `billing.trial_enabled` untuk mematikan uji coba gratis.
    - **Konfigurasi pembayaran lewat antarmuka:** rekening bank, nama pemilik, QRIS, instruksi transfer, merchant ID, API key gateway & webhook secret (terenkripsi), serta saklar `payment.enabled` dan `payment.auto_activate_on_paid`. Admin dapat mencatat pembayaran manual, menandai lunas (otomatis mengaktifkan paket), pending, atau gagal.
 
 5. **Panel Superadmin (`/admin`) — Back-Office Operator**
@@ -234,13 +237,14 @@ php scripts/make_admin.php owner@domain.com --revoke # cabut hak superadmin
 | `/admin/sites` | Daftar domain lintas tenant + pencarian, filter aktif/terkunci, kunci & buka kunci |
 | `/admin/payments` | Riwayat transaksi, total lunas, nominal menunggu verifikasi |
 | `/admin/audit` | Audit log global dengan pencarian aksi/email (IP dimasking) |
-| `/admin/settings` | Konfigurasi aplikasi: branding, pembayaran, analitik, notifikasi, keamanan (allowlist IP) |
+| `/admin/settings` | Konfigurasi aplikasi: branding, pembayaran, billing & paket, analitik, notifikasi, keamanan (allowlist IP) |
 
 **Efek samping yang dijamin**
 
 - **Tangguhkan akun** → login ditolak, sesi aktif berikutnya gugur, seluruh API key read-only dicabut, dan jejak `admin.user_status_changed` tercatat.
 - **Kunci domain** → collector membalas `403 SITE_LOCKED`, cron uptime & audit melewati domain tersebut, dashboard menandainya `[Terkunci]`.
-- **Ubah paket** → `users.plan_code` dan `subscriptions` berubah bersamaan lewat `SubscriptionService::changePlan()` (aturan downgrade/arsip domain tetap berlaku).
+- **Ubah paket** → `users.plan_code` dan `subscriptions` berubah bersamaan lewat `SubscriptionService::changePlan()` (aturan downgrade/arsip domain tetap berlaku). Ini satu-satunya jalur aktivasi selain verifikasi pembayaran/webhook.
+- **Verifikasi pembayaran** → menandai `payment_logs.status = paid` lalu mengaktifkan paket bila `payment.auto_activate_on_paid` aktif (audit `admin.payment_status_changed`).
 - **Beri/cabut superadmin** → flag `is_admin` berubah + audit `admin.granted` / `admin.revoked`.
 
 **Konfigurasi aplikasi (`/admin/settings`)**
@@ -361,7 +365,7 @@ Suite pengujian utama berjalan **offline** memakai database SQLite sekali-pakai 
 ```bash
 php tests/run_tests.php                 # seluruh suite (>= 340 assertion)
 php tests/run_tests.php --verbose       # tampilkan semua assertion
-php tests/run_tests.php --group=core    # schema|core|plans|auth|sites|analytics|billing|monitoring|audits|settings|admin|config|reports
+php tests/run_tests.php --group=core    # schema|core|plans|auth|sites|analytics|billing|billing_gate|monitoring|audits|settings|admin|config|reports|ui|ops
 
 # di lingkungan tanpa PHP:
 node tools/php-wasm-runner.js cli tests/run_tests.php

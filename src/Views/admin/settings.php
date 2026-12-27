@@ -14,6 +14,7 @@ use From\Core\Security;
 $groupMeta = [
     'branding' => ['Branding & identity', 'Application name, base URL, and support contact.'],
     'payment' => ['Payments', 'Gateway, bank transfer account, QRIS, and verification rules.'],
+    'billing' => ['Billing & plans', 'How tenants may switch plans and start a trial.'],
     'analytics' => ['Analytics & tracking', 'Collector behaviour and report display.'],
     'notifications' => ['Notifications & email', 'Sender email, digests, and alert webhooks.'],
     'security' => ['Security', 'Admin panel access restrictions and session cookie policy.'],
