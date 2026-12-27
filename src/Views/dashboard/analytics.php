@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use From\Core\Database;
+use From\Core\Brand;
 use From\Core\Security;
 use From\Services\AnalyticsService;
 use From\Services\SiteService;
@@ -64,6 +65,15 @@ $formatDur = static function (int $sec): string {
     return $m . 'm ' . ($s > 0 ? $s . 'd' : '');
 };
 
+$hasTraffic = (int) ($summary['pageviews'] ?? 0) > 0;
+if (!$hasTraffic): ?>
+    <div class="mb-4 rounded-xl border border-dashed border-emerald-300 bg-emerald-50/70 px-4 py-3 text-xs text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300">
+        <strong><?= Security::e(Brand::MICROCOPY['empty']) ?></strong>
+        <span class="mt-0.5 block text-emerald-700/80 dark:text-emerald-400/80"><?= Security::e(Brand::tagline()) ?></span>
+    </div>
+<?php endif; ?>
+
+<?php
 $renderDimList = static function (array $items, string $emptyMsg, string $suffix = '') : void {
     if ($items === []) {
         echo '<div class="py-6 text-center text-xs text-slate-400 dark:text-slate-500">' . Security::e($emptyMsg) . '</div>';

@@ -1,6 +1,39 @@
-# From — Privacy-First Web Analytics, SEO, Security & Uptime SaaS
+# From — Web Analytics & Monitoring
 
-**From** adalah aplikasi web SaaS multi-tenant *privacy-first web analytics* berbasis tracking snippet ringan (`t.js`, `< 2 KB`) di `<head>` yang menyatukan analitik pengunjung, **SEO Diagnostic Lite**, **Security Header & TLS Hygiene Check**, serta **Uptime & Latency Monitor** dalam satu platform PHP native (PHP 8.1+) + MariaDB 10.11 / MySQL 8 + Tailwind CSS.
+> **From raw data to clear reports.** — *From A to B.*
+
+**From — Web Analytics & Monitoring** adalah aplikasi web SaaS multi-tenant *privacy-first web analytics* berbasis tracking snippet ringan (`t.js`, `< 2 KB`) di `<head>` yang menyatukan analitik pengunjung, **SEO Diagnostic Lite**, **Security Header & TLS Hygiene Check**, serta **Uptime & Latency Monitor** dalam satu platform PHP native (PHP 8.1+) + MariaDB 10.11 / MySQL 8 + Tailwind CSS.
+
+---
+
+## Identitas Brand
+
+Seluruh teks brand bersumber dari satu tempat: **`src/Core/Brand.php`**.
+
+| Elemen | Nilai resmi |
+| --- | --- |
+| Nama | `From — Web Analytics & Monitoring` |
+| Tagline | *From raw data to clear reports.* |
+| Filosofi | **From A to B** |
+| Meta title | `From — Web Analytics & Monitoring` |
+| Meta description | `From — Web Analytics & Monitoring. Privacy-first multi-tenant web analytics, SEO diagnostic lite, security header & TLS hygiene, uptime/latency monitoring, and automated reporting. From raw data to clear reports.` |
+
+**Modul & tagline modul** (`Brand::MODULES`):
+
+| Kunci | Modul | Tagline |
+| --- | --- | --- |
+| `analytics` | Privacy-First Web Analytics | *From visits to clear insights* |
+| `seo` | SEO Diagnostic Lite | *From hidden errors to search-ready pages* |
+| `security` | Security Header & TLS Hygiene | *From blind spots to stronger protection* |
+| `uptime` | Uptime & Latency Monitoring | *From silent downtime to instant awareness* |
+| `reports` | Automated Reporting | *From daily logs to ready-to-share reports* |
+
+**Microcopy** (`Brand::MICROCOPY`): empty state *From zero to insight — add your first domain to start monitoring.* · kondisi sehat *Everything looks healthy. From checks to peace of mind.* · ekspor *From daily logs to ready-to-share reports.*
+
+**Tagline paket** (`config/config.php`): Free *Start From the essentials.* · Starter *Grow From data to decisions.* · Premium *Scale From monitoring to full visibility.*
+
+Judul tab memakai format `{Halaman} · From — Web Analytics & Monitoring` lewat `Brand::title()`. Admin dapat menimpa nama, tagline, dan meta description di **`/admin/settings` → grup Branding** (`branding.app_name`, `branding.tagline`, `branding.meta_description`).
+
 
 ---
 
@@ -19,12 +52,12 @@
    - **Laporan lengkap gaya AWStats** (`/app/reports`) dengan pemilih bulan & tahun: summary, monthly history 12 bulan, days of month, days of week, distribusi jam, Locales TOP 25 **berbendera negara**, Hosts (visitor hash teranonimkan), Authenticated users (kosong by design), Robots/spiders TOP 25, visit duration, file type, downloads, Pages-URL TOP 25, OS, browsers, devices, connect-from, search keyphrases & keywords, serta HTTP status codes.
    - **Tampilan laporan berbasis diagram + siap cetak:** tabel panjang diganti grafik SVG murni (`src/Core/Chart.php` — bar, area, donut + legenda, bar horizontal) dalam grid 4 kolom yang rapat, tanpa JS library atau CDN.
    - **Chart.js lokal (`public/assets/vendor/chart.umd.js`) + Tailwind yang dibangun ulang** (`tools/tailwind-build`) sehingga tiap kartu punya padding konsisten (`p-4`), sumbu rapi, dan angka mentah selalu tampil di samping grafik (chip angka per bulan + baris meter berlabel nilai & persen).
-   - **Ekspor gambar JPG untuk dicetak:** tombol *Unduh JPG* merender laporan satu halaman (A4 **portrait** 1240×1754) dari endpoint `/app/reports/export?year=YYYY&month=M` lalu merasterisasinya di browser (`canvas.toDataURL('image/jpeg', 0.94)`, skala 2×), sedangkan tautan **SVG** mengunduh vektor aslinya. Tersedia pula tombol *Cetak* dengan stylesheet `@media print` (sidebar/header/toolbar disembunyikan, grid 3 kolom, `@page A4 landscape`).
+   - **Ekspor gambar JPG untuk dicetak:** tombol *Unduh JPG* merender laporan satu halaman (A4 **portrait** 1240×1754) dari endpoint `/app/reports/export?year=YYYY&month=M` lalu merasterisasinya di browser (`canvas.toDataURL('image/jpeg', 0.94)`, skala 2×), sedangkan tautan **SVG** mengunduh vektor aslinya. Tersedia pula tombol *Cetak* dengan stylesheet `@media print` (sidebar/header/toolbar disembunyikan, grid 3 kolom, `@page A4 portrait`).
 
 3. **Diagnostik & Monitoring Terpadu (SSRF-Protected)**
    - **SEO Diagnostic Lite:** `<title>`, meta description, canonical, robots/noindex, Open Graph, `<h1>`, `/robots.txt`, `/sitemap.xml`, serta *404/traffic hygiene* dari data kunjungan.
    - **Security Header & TLS Hygiene:** HSTS, CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, redirect HTTP->HTTPS, masa berlaku SSL/TLS, skor & grade `A–F`, serta rekomendasi perbaikan praktis.
-   - **Uptime & Latency Monitor:** Probe berkala via cron dengan *retry/backoff* ringan, ambang *consecutive failure* sebelum status `DOWN`, riwayat uptime %, insiden, serta alert email/webhook dengan *cooldown* anti-spam.
+   - **Uptime & Latency Monitoring:** Probe berkala via cron dengan *retry/backoff* ringan, ambang *consecutive failure* sebelum status `DOWN`, riwayat uptime %, insiden, serta alert email/webhook dengan *cooldown* anti-spam.
 
 4. **3 Paket Langganan, Kuota, Grace Period & Billing**
    - **Free (Rp0/bln):** 1 domain, 10.000 pv/bln, retensi 14 hari, metrik inti + real-time, audit keamanan/SEO manual terbatas (1x/hari), tanpa export/share link/alert uptime otomatis.
@@ -235,7 +268,7 @@ pada instalasi lama lewat `src/Core/Migrations.php` (penanda versi di `storage/c
 | Ganti periode | `GET /app/reports?year=YYYY&month=M` | Semua blok dihitung ulang untuk bulan tersebut (UTC) |
 | **Unduh JPG** | tombol di toolbar | Satu lembar A4 landscape dirender dari `/app/reports/export`, dirasterisasi di browser menjadi JPEG 2× (siap dicetak/dikirim) |
 | Unduh SVG | `GET /app/reports/export?year&month&format=svg&dl=1` | Vektor asli (bisa diedit di Inkscape/Illustrator) |
-| Cetak | tombol *Cetak* | `window.print()` + `@media print`: sidebar, header, dan toolbar disembunyikan, grid menjadi 3 kolom, `@page A4 landscape` |
+| Cetak | tombol *Cetak* | `window.print()` + `@media print`: sidebar, header, dan toolbar disembunyikan, grid menjadi 3 kolom, `@page A4 portrait` |
 
 Lembar ekspor (`src/Services/ReportExportService.php`) berisi 12 panel: monthly history, days of month,
 hours, devices, OS, browsers, locales berbendera, pages-URL, connect-from, HTTP status, robots, serta

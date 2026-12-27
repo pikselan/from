@@ -521,12 +521,12 @@ if ($uriPath === '/app' || str_starts_with($uriPath, '/app/') || $routeParam ===
             break;
 
         case 'uptime':
-            $pageTitle = 'Uptime & Latency Monitor';
+            $pageTitle = 'Uptime & Latency Monitoring';
             $renderView('dashboard/uptime.php', ['user' => $user, 'sites' => $sites, 'activeSite' => $activeSite, 'plan' => $plan]);
             break;
 
         case 'reports':
-            $pageTitle = 'Laporan Lengkap';
+            $pageTitle = 'Automated Reporting';
             $reportYear = (int) ($_GET['year'] ?? gmdate('Y'));
             $reportMonth = (int) ($_GET['month'] ?? gmdate('n'));
             if ($reportMonth < 1 || $reportMonth > 12) {
@@ -607,7 +607,7 @@ if ($uriPath === '/app' || str_starts_with($uriPath, '/app/') || $routeParam ===
 
         case 'analytics':
         default:
-            $pageTitle = 'Analitik Pengunjung';
+            $pageTitle = 'Web Analytics';
             $activeNav = 'analytics';
             $renderView('dashboard/analytics.php', [
                 'user' => $user,

@@ -266,3 +266,24 @@ Status Legenda: `[ ]` Belum mulai | `[-]` Sedang dikerjakan | `[x]` Selesai
   `/app/settings`, `/app/billing`, `/app/reports`, `/admin/ops`, `/admin/settings` 200 tanpa warning.
 - E2E lama tetap hijau: Fase 7 46/46, admin 31/31, smoke 20 rute PASS.
 
+
+---
+
+## Fase 10 — Rebranding Identitas Resmi "From — Web Analytics & Monitoring" `[x]`
+
+### Satu sumber brand
+1. **`src/Core/Brand.php`** (baru): `SHORT`, `NAME`, `TAGLINE`, `PHILOSOPHY` (*From A to B*), `META_TITLE`, `META_DESCRIPTION`, `MODULES` (analytics/seo/security/uptime/reports + tagline resmi), `MICROCOPY` (empty/healthy/export), serta helper `title()`, `name()`, `tagline()`, `metaDescription()`, `module()` yang menghormati override admin.
+2. **`SettingsService`**: kunci baru `branding.tagline` & `branding.meta_description` (grup Branding di `/admin/settings`).
+3. **`config/config.php`**: `plans.*.tagline` — Free *Start From the essentials.*, Starter *Grow From data to decisions.*, Premium *Scale From monitoring to full visibility.*
+
+### Penerapan di antarmuka
+4. **Landing `/`**: title + meta/OG resmi, hero (eyebrow tagline, H1 `From — Web Analytics & Monitoring`), lima pilar dari `Brand::MODULES` + kartu Automated Reporting, tagline tiap kartu harga, footer brand.
+5. **Judul tab**: `layout.php`, `admin/layout.php`, seluruh view auth (`login`, `register`, `forgot`, `reset`, `totp`), `demo.php`, `share.php` memakai `Brand::title()`; label nav & sidebar memakai nama modul resmi (Web Analytics, SEO Diagnostic Lite, Security Header & TLS Hygiene, Uptime & Latency Monitoring, Automated Reporting).
+6. **Microcopy**: empty-state di `/app` (dashboard analytics), kondisi sehat di `/app/uptime`, footer ekspor di `/app/reports` + `ReportExportService` (sheet & footer), footer halaman auth.
+7. **Billing**: kartu paket aktif menampilkan tagline paket.
+
+### Verifikasi
+- Suite **367 assertion, 367 lulus**; `check_schema.php` BERSIH.
+- Lint seluruh berkas PHP yang disentuh → lolos; Tailwind dibangun ulang.
+- HTTP nyata: `/`, `/login`, `/app`, `/app/uptime`, `/app/reports`, `/app/billing`, `/app/settings`, `/app/growth` memakai judul brand resmi tanpa warning; microcopy empty/healthy/export tampil sesuai kondisinya.
+- E2E: Fase 7 **47/47**, admin **31/31**, smoke 20 rute **PASS**.

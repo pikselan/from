@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use From\Core\Brand;
 use From\Core\Security;
 use From\Services\SettingsService;
 
@@ -16,7 +17,7 @@ $csrfToken = Security::csrfToken();
     <link rel="icon" href="/favicon.ico" sizes="32x32">
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Verifikasi 2FA — <?= Security::e($appName) ?></title>
+    <title><?= Security::e(Brand::title('Verifikasi 2FA')) ?></title>
     <script>(function(){try{if(localStorage.getItem('from_theme')==='dark')document.documentElement.classList.add('dark');}catch(e){}})();</script>
     <link rel="stylesheet" href="/assets/css/app.css">
 </head>

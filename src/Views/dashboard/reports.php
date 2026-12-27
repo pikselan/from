@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use From\Core\Brand;
 use From\Core\Security;
 use From\Services\ReportService;
 
@@ -484,6 +485,7 @@ $topDevice = $report['devices'][0] ?? null;
 <?php endif; ?>
 
 <p class="mt-3 text-[10px] text-slate-400 dark:text-slate-500">
+    <?= Security::e(Brand::MICROCOPY['export']) ?> · <?= Security::e(Brand::NAME) ?> ·
     Sumber: <code>raw_events</code>, <code>daily_site_stats</code>, <code>bot_hits</code> · dibuat <?= Security::e(gmdate('Y-m-d H:i')) ?> UTC ·
     grafik dirender lokal dengan Chart.js (tanpa CDN) dan angka mentah selalu ditampilkan di samping setiap grafik.
 </p>

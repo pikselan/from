@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use From\Core\Brand;
 use From\Core\Security;
 use From\Services\SettingsService;
 use From\Services\AnalyticsService;
@@ -42,7 +43,7 @@ $renderSimpleList = static function (array $items, string $emptyText): void {
     <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Statistik Publik <?= Security::e((string) $site['domain']) ?> — <?= Security::e(SettingsService::appName()) ?> Analytics</title>
+    <title><?= Security::e(Brand::title('Statistik Publik')) ?></title>
     <link rel="stylesheet" href="/assets/css/app.css">
 </head>
 <body class="min-h-full font-sans antialiased bg-slate-50 text-slate-900 dark:bg-[#0b1210] dark:text-slate-100">

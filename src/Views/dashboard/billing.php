@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use From\Core\Config;
 use From\Core\Database;
+use From\Core\Brand;
 use From\Core\Security;
 
 /** @var array<string, mixed> $user */
@@ -115,6 +116,7 @@ $idr = static fn(int $n): string => $n === 0 ? 'Rp 0' : 'Rp ' . number_format($n
             <span class="from-badge bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 uppercase"><?= Security::e($subStatus) ?></span>
         </div>
         <div class="text-2xl font-bold text-slate-900 dark:text-white"><?= Security::e((string) $plan['name']) ?></div>
+        <p class="text-[11px] font-semibold uppercase tracking-wide text-emerald-600 dark:text-emerald-400"><?= Security::e((string) ($plan['tagline'] ?? Brand::TAGLINE)) ?></p>
         <div class="text-xs text-slate-500 dark:text-slate-400">
             Perpanjangan / berakhir: <strong><?= Security::e($renewalDate) ?> UTC</strong>
             <?php if ($graceUntil): ?>

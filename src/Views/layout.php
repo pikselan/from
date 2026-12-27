@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use From\Core\Brand;
 use From\Core\Security;
 use From\Services\NotificationService;
 use From\Services\SettingsService;
@@ -30,11 +31,11 @@ $selfExcluded = (int) ($user['self_excluded'] ?? 0) === 1;
 $siteIdParam = $activeSite !== null ? (int) $activeSite['id'] : 0;
 
 $navItems = [
-    'analytics' => ['label' => 'Analitik', 'href' => '/app', 'icon' => 'chart'],
-    'seo' => ['label' => 'SEO Diagnostic', 'href' => '/app/seo', 'icon' => 'search'],
-    'security' => ['label' => 'Security & TLS', 'href' => '/app/security', 'icon' => 'shield'],
-    'uptime' => ['label' => 'Uptime & Latency', 'href' => '/app/uptime', 'icon' => 'activity'],
-    'reports' => ['label' => 'Laporan Lengkap', 'href' => '/app/reports', 'icon' => 'report'],
+    'analytics' => ['label' => 'Web Analytics', 'href' => '/app', 'icon' => 'chart'],
+    'seo' => ['label' => 'SEO Diagnostic Lite', 'href' => '/app/seo', 'icon' => 'search'],
+    'security' => ['label' => 'Security & TLS Hygiene', 'href' => '/app/security', 'icon' => 'shield'],
+    'uptime' => ['label' => 'Uptime & Latency Monitoring', 'href' => '/app/uptime', 'icon' => 'activity'],
+    'reports' => ['label' => 'Automated Reporting', 'href' => '/app/reports', 'icon' => 'report'],
     'growth' => ['label' => 'Growth & Alert', 'href' => '/app/growth', 'icon' => 'chart'],
     'sites' => ['label' => 'Domains & Snippet', 'href' => '/app/sites', 'icon' => 'globe'],
     'billing' => ['label' => 'Billing & Kuota', 'href' => '/app/billing', 'icon' => 'card'],
@@ -50,7 +51,8 @@ $navItems = [
     <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= Security::e($pageTitle) ?> — <?= Security::e($appName) ?> Analytics</title>
+    <title><?= Security::e(Brand::title($pageTitle)) ?></title>
+    <meta name="description" content="<?= Security::e(Brand::metaDescription()) ?>">
     <script>
         (function () {
             try {
@@ -78,6 +80,7 @@ $navItems = [
                 </span>
                 <div class="leading-tight">
                     <div class="text-base font-bold tracking-tight text-slate-900 dark:text-white"><?= Security::e($appName) ?></div>
+                    <div class="text-[10px] font-medium leading-tight text-slate-400 dark:text-slate-500">Web Analytics &amp; Monitoring</div>
                     <div class="text-[10px] font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Privacy Analytics</div>
                 </div>
             </a>

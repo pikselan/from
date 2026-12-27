@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace From\Services;
 
+use From\Core\Brand;
 use From\Core\Chart;
 
 /**
@@ -40,7 +41,7 @@ final class ReportExportService
     {
         $period = $report['period'];
         $summary = $report['summary'];
-        $appName = SettingsService::appName();
+        $appName = Brand::short();
         $domain = (string) ($activeSite['domain'] ?? 'belum ada domain');
         $w = self::WIDTH;
         $m = self::MARGIN;
@@ -51,7 +52,7 @@ final class ReportExportService
 
         // ------------------------------------------------------------------ header
         $svg .= self::text(self::e($appName), $m, 44, 26, '#0f172a', '700');
-        $svg .= self::text('Laporan kunjungan bulanan (A4 portrait)', $m, 64, 12, '#64748b');
+        $svg .= self::text(Brand::TAGLINE . ' · Laporan bulanan (A4 portrait)', $m, 64, 12, '#64748b');
         $svg .= self::text(self::e((string) $period['label']), $w - $m, 46, 24, '#0f172a', '700', 'end');
         $svg .= self::text(self::e($domain), $w - $m, 66, 12, '#64748b', '400', 'end');
         $svg .= '<line x1="' . $m . '" y1="82" x2="' . ($w - $m) . '" y2="82" stroke="#e2e8f0" stroke-width="1"/>';
@@ -160,13 +161,13 @@ final class ReportExportService
         // ------------------------------------------------------------------ footer
         $footerY = self::HEIGHT - 12;
         $svg .= self::text(
-            'Dibuat ' . gmdate('Y-m-d H:i') . ' UTC · data mentah disimpan ' . (int) $period['retention_days'] . ' hari · IP pengunjung tidak pernah disimpan',
+            Brand::MICROCOPY['export'] . ' · Dibuat ' . gmdate('Y-m-d H:i') . ' UTC · data mentah ' . (int) $period['retention_days'] . ' hari · IP pengunjung tidak pernah disimpan',
             $m,
             $footerY,
             10,
             '#94a3b8'
         );
-        $svg .= self::text('from — analitik ramah privasi', $w - $m, $footerY, 10, '#94a3b8', '400', 'end');
+        $svg .= self::text('From — Web Analytics & Monitoring', $w - $m, $footerY, 10, '#94a3b8', '400', 'end');
 
         return $svg . '</svg>';
     }

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use From\Core\Brand;
 use From\Core\Security;
 use From\Services\UptimeService;
 
@@ -102,7 +103,8 @@ $statusBadge = match ($curStatus) {
 <div class="from-card p-5">
     <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-3">Riwayat Insiden &amp; Pemulihan</h3>
     <?php if (empty($summary['incidents'])): ?>
-        <p class="text-xs text-slate-400">Tidak ada insiden downtime tercatat dalam 30 hari terakhir.</p>
+        <p class="text-xs font-medium text-emerald-600 dark:text-emerald-400"><?= Security::e(Brand::MICROCOPY['healthy']) ?></p>
+        <p class="mt-1 text-xs text-slate-400">Tidak ada insiden downtime tercatat dalam 30 hari terakhir.</p>
     <?php else: ?>
         <div class="overflow-x-auto">
             <table class="w-full text-left text-xs">

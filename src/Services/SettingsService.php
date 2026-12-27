@@ -28,6 +28,8 @@ final class SettingsService
         'branding.app_name' => ['branding', 'Nama aplikasi', 'text', 'From', 'Muncul di judul halaman, email, dan laporan.'],
         'branding.app_url' => ['branding', 'URL aplikasi', 'url', '', 'Dasar URL untuk snippet tracker, share link, dan webhook. Kosongkan untuk memakai APP_URL dari .env.'],
         'branding.support_email' => ['branding', 'Email dukungan', 'email', '', 'Ditampilkan pada halaman billing & email notifikasi.'],
+        'branding.tagline' => ['branding', 'Tagline', 'text', 'From raw data to clear reports.', 'Tampil di landing, sidebar, dan laporan.'],
+        'branding.meta_description' => ['branding', 'Meta description', 'textarea', 'From — Web Analytics & Monitoring. Privacy-first multi-tenant web analytics, SEO diagnostic lite, security header & TLS hygiene, uptime/latency monitoring, and automated reporting. From raw data to clear reports.', 'Dipakai pada <meta name="description"> halaman publik.'],
 
         // Pembayaran
         'payment.enabled' => ['payment', 'Aktifkan pembayaran manual', 'bool', '1', 'Jika dimatikan, tenant tidak bisa mengajukan konfirmasi transfer.'],

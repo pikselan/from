@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use From\Core\Brand;
 use From\Core\Security;
 use From\Services\SettingsService;
 
@@ -24,7 +25,7 @@ $isLoggedIn = !empty($_SESSION['user_id']);
     <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Live Tracking Tester — <?= Security::e(SettingsService::appName()) ?> Analytics</title>
+    <title><?= Security::e(Brand::title('Live Tracking Tester')) ?></title>
     <script>
         (function () {
             try {

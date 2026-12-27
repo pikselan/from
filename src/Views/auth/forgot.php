@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use From\Core\Brand;
 use From\Core\Security;
 use From\Services\SettingsService;
 
@@ -17,7 +18,7 @@ $appName = SettingsService::appName();
     <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Lupa Password — <?= Security::e($appName) ?> Analytics</title>
+    <title><?= Security::e(Brand::title('Lupa Password')) ?></title>
     <script>(function(){try{if(localStorage.getItem('from_theme')==='dark')document.documentElement.classList.add('dark');}catch(e){}})();</script>
     <link rel="stylesheet" href="/assets/css/app.css">
 </head>

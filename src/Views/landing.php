@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use From\Core\Brand;
 use From\Core\Config;
 use From\Core\Security;
 use From\Services\SettingsService;
@@ -20,8 +21,11 @@ $isLoggedIn = !empty($currentUser);
     <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= Security::e($appName) ?> — Privacy-First Web Analytics, SEO, Security & Uptime Monitor</title>
-    <meta name="description" content="Platform SaaS analitik web privacy-first dengan snippet < 2KB, SEO diagnostic lite, security header & TLS hygiene, serta uptime monitor dalam satu dashboard.">
+    <title><?= Security::e(Brand::META_TITLE) ?></title>
+    <meta name="description" content="<?= Security::e(Brand::metaDescription()) ?>">
+    <meta property="og:title" content="<?= Security::e(Brand::META_TITLE) ?>">
+    <meta property="og:description" content="<?= Security::e(Brand::metaDescription()) ?>">
+    <meta property="og:type" content="website">
     <script>
         (function () {
             try {
@@ -69,13 +73,14 @@ $isLoggedIn = !empty($currentUser);
             <div class="lg:col-span-6 space-y-6">
                 <div class="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
                     <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
-                    Snippet &lt; 2 KB &middot; Tanpa Cookie &middot; Multi-Tenant SaaS
+                    <?= Security::e(Brand::PHILOSOPHY) ?> &middot; Privacy-First &middot; Multi-Tenant SaaS
                 </div>
+                <p class="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-600 dark:text-emerald-400"><?= Security::e(Brand::tagline()) ?></p>
                 <h1 class="text-4xl font-extrabold tracking-tight text-slate-900 sm:text-5xl dark:text-white leading-[1.1]">
-                    Satu Snippet Ringan untuk <span class="text-emerald-600 dark:text-emerald-400">Analitik, SEO, Keamanan & Uptime</span>
+                    <span class="text-emerald-600 dark:text-emerald-400">From</span> — Web Analytics &amp; Monitoring
                 </h1>
                 <p class="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed">
-                    <strong>From</strong> menyatukan web analytics privasi-tinggi, SEO Diagnostic Lite, audit Security Header & TLS Hygiene (A–F), serta monitor Uptime & Latency tanpa menyimpan IP mentah pengunjung Anda.
+                    Privacy-first multi-tenant web analytics, SEO diagnostic lite, security header &amp; TLS hygiene, uptime/latency monitoring, dan automated reporting — dari data mentah menjadi laporan yang jelas, tanpa cookie intrusif atau penyimpanan IP mentah.
                 </p>
                 <div class="flex flex-wrap items-center gap-3 pt-2">
                     <?php if ($isLoggedIn): ?>
@@ -164,26 +169,33 @@ $isLoggedIn = !empty($currentUser);
             <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">Ringan bagi pengunjung, transparan bagi pemilik website, dan aman secara default.</p>
         </div>
         <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            <div class="from-card p-5 space-y-2.5">
-                <div class="h-10 w-10 rounded-lg bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300 flex items-center justify-center font-bold">1</div>
-                <h3 class="font-bold text-slate-900 dark:text-white">Tracking & Privasi IP</h3>
-                <p class="text-xs leading-relaxed text-slate-600 dark:text-slate-400">Snippet &lt; 2 KB dengan heartbeat tab aktif, <code>sendBeacon</code>, filter bot, normalisasi URL & UTM, serta daily rotating SHA-256 hash.</p>
+            <?php
+            $pillarKeys = ['analytics', 'seo', 'security', 'uptime'];
+            $pillarColors = [
+                'analytics' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
+                'seo' => 'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300',
+                'security' => 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300',
+                'uptime' => 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
+            ];
+            foreach ($pillarKeys as $index => $key):
+                $module = Brand::module($key);
+            ?>
+                <div class="from-card p-5 space-y-2.5">
+                    <div class="h-10 w-10 rounded-lg flex items-center justify-center font-bold <?= $pillarColors[$key] ?>"><?= $index + 1 ?></div>
+                    <h3 class="font-bold text-slate-900 dark:text-white"><?= Security::e($module['label']) ?></h3>
+                    <p class="text-[11px] font-semibold uppercase tracking-wide text-emerald-600 dark:text-emerald-400"><?= Security::e($module['tagline']) ?></p>
+                    <p class="text-xs leading-relaxed text-slate-600 dark:text-slate-400"><?= Security::e($module['description']) ?></p>
+                </div>
+            <?php endforeach; ?>
+        </div>
+
+        <?php $reporting = Brand::module('reports'); ?>
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-5 py-4 dark:border-emerald-900/60 dark:bg-emerald-950/30">
+            <div>
+                <h3 class="text-sm font-bold text-slate-900 dark:text-white"><?= Security::e($reporting['label']) ?></h3>
+                <p class="text-[11px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400"><?= Security::e($reporting['tagline']) ?></p>
             </div>
-            <div class="from-card p-5 space-y-2.5">
-                <div class="h-10 w-10 rounded-lg bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300 flex items-center justify-center font-bold">2</div>
-                <h3 class="font-bold text-slate-900 dark:text-white">SEO Diagnostic Lite</h3>
-                <p class="text-xs leading-relaxed text-slate-600 dark:text-slate-400">Audit &lt;title&gt;, meta description, canonical, robots/noindex, Open Graph, &lt;h1&gt;, /robots.txt, /sitemap.xml, dan 404 traffic hygiene.</p>
-            </div>
-            <div class="from-card p-5 space-y-2.5">
-                <div class="h-10 w-10 rounded-lg bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300 flex items-center justify-center font-bold">3</div>
-                <h3 class="font-bold text-slate-900 dark:text-white">Security Header & TLS</h3>
-                <p class="text-xs leading-relaxed text-slate-600 dark:text-slate-400">Cek HSTS, CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, redirect HTTPS, umur SSL, dan skor A–F.</p>
-            </div>
-            <div class="from-card p-5 space-y-2.5">
-                <div class="h-10 w-10 rounded-lg bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300 flex items-center justify-center font-bold">4</div>
-                <h3 class="font-bold text-slate-900 dark:text-white">Uptime & Latency Monitor</h3>
-                <p class="text-xs leading-relaxed text-slate-600 dark:text-slate-400">Probe SSRF-protected dengan retry/backoff, ambang gagal beruntun, riwayat uptime %, serta alert email & webhook ber-cooldown.</p>
-            </div>
+            <p class="max-w-xl text-xs text-slate-600 dark:text-slate-400"><?= Security::e($reporting['description']) ?> <?= Security::e(Brand::MICROCOPY['export']) ?></p>
         </div>
     </section>
 
@@ -230,6 +242,7 @@ $isLoggedIn = !empty($currentUser);
                 <div>
                     <div class="flex items-center justify-between">
                         <h3 class="text-lg font-bold">Free</h3>
+                        <p class="mt-1 text-[11px] font-semibold uppercase tracking-wide text-emerald-600 dark:text-emerald-400"><?= Security::e((string) ($plans['free']['tagline'] ?? 'Start From the essentials.')) ?></p>
                         <span class="from-badge bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">Pemula</span>
                     </div>
                     <div class="mt-4 flex items-baseline gap-1">
@@ -254,6 +267,7 @@ $isLoggedIn = !empty($currentUser);
                 <span class="absolute -top-3 right-5 rounded-full bg-emerald-600 px-3 py-0.5 text-[11px] font-semibold text-white">Populer</span>
                 <div>
                     <h3 class="text-lg font-bold">Starter</h3>
+                    <p class="mt-1 text-[11px] font-semibold uppercase tracking-wide text-emerald-600 dark:text-emerald-400"><?= Security::e((string) ($plans['starter']['tagline'] ?? 'Grow From data to decisions.')) ?></p>
                     <div class="mt-4 flex items-baseline gap-1">
                         <span class="text-3xl font-extrabold">Rp25.000</span>
                         <span class="text-xs text-slate-500">/bulan</span>
@@ -276,6 +290,7 @@ $isLoggedIn = !empty($currentUser);
                 <div>
                     <div class="flex items-center justify-between">
                         <h3 class="text-lg font-bold">Premium</h3>
+                        <p class="mt-1 text-[11px] font-semibold uppercase tracking-wide text-emerald-600 dark:text-emerald-400"><?= Security::e((string) ($plans['premium']['tagline'] ?? 'Scale From monitoring to full visibility.')) ?></p>
                         <span class="from-badge bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-300">Lengkap</span>
                     </div>
                     <div class="mt-4 flex items-baseline gap-1">
@@ -298,7 +313,9 @@ $isLoggedIn = !empty($currentUser);
     </section>
 
     <footer class="border-t border-slate-200 py-8 text-center text-xs text-slate-500 dark:border-slate-800">
-        &copy; <?= gmdate('Y') ?> From — Privacy-First Web Analytics SaaS. Dibangun dengan PHP Native, MariaDB/MySQL & Tailwind CSS.
+        <p class="font-semibold text-slate-600 dark:text-slate-300"><?= Security::e(Brand::NAME) ?></p>
+        <p class="mt-1"><?= Security::e(Brand::tagline()) ?> &middot; <?= Security::e(Brand::PHILOSOPHY) ?></p>
+        <p class="mt-1">&copy; <?= gmdate('Y') ?> From. Dibangun dengan PHP Native, MariaDB/MySQL &amp; Tailwind CSS.</p>
     </footer>
     <script>
         (function () {

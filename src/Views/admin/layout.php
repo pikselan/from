@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use From\Core\Brand;
 use From\Core\Security;
 use From\Services\SettingsService;
 
@@ -32,7 +33,7 @@ $adminNav = [
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
-    <title><?= Security::e($pageTitle) ?> — <?= Security::e($appName) ?> Admin</title>
+    <title><?= Security::e(Brand::title($pageTitle . ' · Admin')) ?></title>
     <script>
         (function () {
             try {
@@ -54,7 +55,7 @@ $adminNav = [
             </span>
             <span class="leading-tight">
                 <span class="block text-sm font-bold tracking-tight text-slate-900 dark:text-white"><?= Security::e($appName) ?> Admin</span>
-                <span class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Superadmin Console</span>
+                <span class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Superadmin · Web Analytics &amp; Monitoring</span>
             </span>
         </a>
         <div class="flex items-center gap-2 text-xs">
@@ -84,7 +85,7 @@ $adminNav = [
 </main>
 
 <footer class="mx-auto max-w-7xl px-4 pb-8 text-[11px] text-slate-400 dark:text-slate-600 sm:px-6">
-    From Admin · waktu server UTC · seluruh aksi tercatat di audit log
+    <?= Security::e(Brand::NAME) ?> · Admin console · waktu server UTC · seluruh aksi tercatat di audit log
 </footer>
 </body>
 </html>
