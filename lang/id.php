@@ -1024,4 +1024,22 @@ return [
     'SMTP host/port not configured' => 'SMTP host/port belum diisi',
     'Invalid or expired CSRF token. Reload the page and try again.' => 'Token CSRF tidak valid atau kedaluwarsa. Muat ulang halaman lalu coba lagi.',
 
+    // ---------------------------------------------------------------- UI responsif & navigasi
+    'Main navigation' => 'Navigasi utama',
+    'No traffic data in this range.' => 'Belum ada data kunjungan pada rentang ini.',
+    'No uptime probe history yet.' => 'Belum ada riwayat probe uptime.',
+    'Record manual transfer proof (bank / QRIS). An admin verifies it to activate the plan instantly.' => 'Catat bukti transfer manual (bank / QRIS). Admin memverifikasinya untuk mengaktifkan paket secara instan.',
+    'Verify (Admin)' => 'Verifikasi (Admin)',
+    'Automatic gateway active — a payment link is created at checkout.' => 'Gateway otomatis aktif — tautan pembayaran dibuat saat checkout.',
+    'Manual payment mode: transfers are verified by an admin.' => 'Mode pembayaran manual: verifikasi transfer oleh admin.',
+    'Automatic gateway is not active yet (the payment provider and server key are not configured).' => 'Gateway otomatis belum aktif (provider pembayaran dan server key belum diisi).',
+    'Toggle light / dark mode' => 'Ganti mode terang / gelap',
+
+    // ---------------------------------------------------------------- penolakan akses admin
+    'Access denied' => 'Akses ditolak',
+    'Back to dashboard' => 'Kembali ke dashboard',
+    'IP not allowed' => 'IP tidak diizinkan',
+    'The IP address :ip is not on the admin panel allowlist.' => 'Alamat IP :ip tidak ada di allowlist panel admin.',
+    'This account does not have superadmin rights.' => 'Akun ini tidak memiliki hak superadmin.',
+
 ];

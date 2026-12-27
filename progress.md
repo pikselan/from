@@ -332,3 +332,45 @@ Status Legenda: `[ ]` Belum mulai | `[-]` Sedang dikerjakan | `[x]` Selesai
   (termasuk user detail) di `?lang=en` dan `?lang=id` → 200, `html lang` sesuai, tanpa warning;
   ekspor `/app/reports/export?year=2026&month=12&format=svg` valid & berlabel `December 2026`/`Desember 2026`.
 
+---
+
+## Fase 12 — Perbaikan Responsif & Pengetatan Akses Admin `[x]`
+
+### Permintaan yang dikerjakan
+1. **Pemilih bahasa EN|ID di sidebar dihapus** (`layout.php`); pemilih bahasa tetap tersedia di topbar dashboard.
+2. **Homepage**: topbar tidak lagi tumpang tindih di ponsel — badge *Privacy-First* disembunyikan (`hidden sm:inline-flex`),
+   brand memakai `truncate`, dan navigasi kini muncul dari **drawer sidebar** (`#landingMenu` + backdrop +
+   tombol hamburger, tutup via backdrop/Escape/tautan). CTA ringkas (`Start free`) tetap di topbar ponsel.
+3. **`/app/reports`**: kartu & grid diberi `min-w-0` + `overflow-hidden`, kanvas `max-w-full`, kontainer
+   grafik `w-full min-w-0`, toolbar memakai `w-full` di ponsel dan select boleh menyusut. Chart.js diberi
+   setelan responsif (font/tick/label legenda mengecil di ≤640px). **Cetak hanya sekali**: satu pemicu
+   `contentWindow.print()` dengan flag `printed`, menunggu `img.onload` lembar A4 (sebelumnya ada dua jalur
+   `onload` + `setTimeout` yang memunculkan dialog dua kali).
+4. **`/app/sites`**: kartu `min-w-0`, domain/site key/share link memakai `break-all`, dan `<pre>` snippet
+   `whitespace-pre-wrap break-all` sehingga tidak lagi melebarkan halaman; `<pre>` tetap bisa di-scroll bila perlu.
+5. **`/app/settings`**: blok **"Admin notes"** (yang menampilkan rute `/admin/settings`) dihapus. Pesan
+   `PaymentGatewayService` yang menyebut `/admin/settings` juga diganti menjadi kalimat netral. Audit seluruh
+   view tenant: **tidak ada** lagi teks/tautan `/admin` (dijaga unit test).
+6. **Akses `/admin` diperketat**: rute hanya untuk sesi login dengan `is_admin = 1` & status `active`;
+   tamu → `/login?next=/admin`, non-admin → **403 mandiri tanpa navigasi admin** (`admin/denied.php`, file
+   `admin/forbidden.php` dihapus), header `X-Robots-Tag: noindex`, `Cache-Control: no-store`, `X-Frame-Options: DENY`,
+   serta `<meta name="robots">` di layout admin & dashboard. Rute `/robots.txt` baru melarang `/app`, `/admin`,
+   `/api/`, halaman auth, dan `/share/`.
+
+### Perbaikan CSS/komponen tambahan
+- `body { overflow-x: clip }`, `max-width: 100%` untuk `img/svg/canvas/pre/table`, `.from-card { min-width: 0 }`.
+- Kelas `.from-btn-ghost` yang dipakai di beberapa view tapi belum pernah didefinisikan kini tersedia.
+- Semua tabel data (dashboard & admin) dibungkus `overflow-x-auto` + `min-w-[26rem]` agar menggulir di dalam kartu.
+- `charts.js`: label kosong mengikuti locale (`data-empty`), angka memakai locale halaman, `preserveAspectRatio`
+  diganti `xMidYMid meet`, dan log demo memakai `break-words whitespace-pre-wrap` + jam sesuai locale.
+
+### Verifikasi
+- Suite **392 assertion, 392 lulus** (15 assertion baru untuk UI/keamanan rute), `check_schema.php` BERSIH.
+- Lint **102/102** berkas PHP; Tailwind dibangun ulang (termasuk kelas baru `min-w-[26rem]`, `overflow-x-auto`, `from-btn-ghost`).
+- HTTP: 34 kombinasi halaman dashboard/admin (EN & ID) → 200 + `html lang` sesuai, tanpa warning.
+- Matriks akses `/admin`: tamu → 302 ke `/login?next=/admin`; `demo@from.app` (non-admin) → **403 tanpa navigasi admin**;
+  `admin@from.app` → 200 dengan `x-robots-tag: noindex` + `cache-control: no-store`.
+- Uji bypass (`/ADMIN`, `/index.php/admin`, `/app/../admin`, `/?route=admin`, `/admin%2Fusers`, `/app?section=admin`)
+  tidak pernah menampilkan konten admin.
+- E2E Fase 7 **47/47**, admin **31/31**, smoke **PASS**; ekspor SVG `/app/reports/export` tetap XML valid (EN & ID).
+

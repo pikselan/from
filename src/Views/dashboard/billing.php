@@ -244,7 +244,7 @@ $idr = static fn(int $n): string => $n === 0 ? 'Rp 0' : 'Rp ' . number_format($n
             </div>
         <?php endif; ?>
         <p class="text-xs text-slate-500 dark:text-slate-400">
-            Catat bukti transfer manual (bank / QRIS). Admin dapat memverifikasi untuk mengaktifkan paket secara instan.
+            <?= t('Record manual transfer proof (bank / QRIS). An admin verifies it to activate the plan instantly.') ?>
         </p>
         <form id="manualPaymentForm" class="space-y-3 text-xs">
             <div>
@@ -276,7 +276,8 @@ $idr = static fn(int $n): string => $n === 0 ? 'Rp 0' : 'Rp ' . number_format($n
             <div class="py-8 text-center text-xs text-slate-400"><?= t('No manual or webhook payments recorded yet.') ?></div>
         <?php else: ?>
             <div class="overflow-x-auto">
-                <table class="w-full text-left text-xs">
+                <div class="-mx-1 overflow-x-auto pb-1">
+                    <table class="w-full min-w-[26rem] text-left text-xs">
                     <thead>
                         <tr class="border-b border-slate-200 text-slate-500 dark:border-slate-800">
                             <th class="py-2 pr-3"><?= t('Reference') ?></th>
@@ -302,7 +303,7 @@ $idr = static fn(int $n): string => $n === 0 ? 'Rp 0' : 'Rp ' . number_format($n
                                         <button type="button" class="verify-pay-btn text-emerald-600 hover:underline font-semibold dark:text-emerald-400"
                                                 data-payment-id="<?= (int) $pay['id'] ?>"
                                                 data-csrf="<?= Security::e($csrfToken) ?>">
-                                            Verifikasi (Admin)
+                                            <?= t('Verify (Admin)') ?>
                                         </button>
                                     <?php else: ?>
                                         <span class="text-slate-400 text-[11px]"><?= Security::e((string) ($pay['verified_at'] ?? '-')) ?></span>
@@ -312,6 +313,7 @@ $idr = static fn(int $n): string => $n === 0 ? 'Rp 0' : 'Rp ' . number_format($n
                         <?php endforeach; ?>
                     </tbody>
                 </table>
+                </div>
             </div>
         <?php endif; ?>
     </div>
@@ -420,7 +422,8 @@ $fmt = static fn(float $n): string => number_format($n, 0, ',', '.');
         <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400"><?= t('Payment & invoice history') ?></h2>
         <p class="mt-0.5 text-[10px] text-slate-400"><?= t('Download a PDF invoice per transaction') ?></p>
         <div class="mt-2 overflow-x-auto">
-            <table class="w-full text-left text-xs">
+            <div class="-mx-1 overflow-x-auto pb-1">
+                <table class="w-full min-w-[26rem] text-left text-xs">
                 <thead class="text-[10px] uppercase tracking-wider text-slate-400">
                     <tr>
                         <th class="py-1.5 pr-3"><?= t('Date') ?></th>
@@ -451,6 +454,7 @@ $fmt = static fn(float $n): string => number_format($n, 0, ',', '.');
                     <?php endforeach; ?>
                 </tbody>
             </table>
+            </div>
         </div>
     </div>
 
@@ -464,7 +468,7 @@ $fmt = static fn(float $n): string => number_format($n, 0, ',', '.');
             <div class="flex justify-between border-t border-slate-100 pt-1.5 text-sm font-semibold dark:border-slate-800"><dt><?= t('Amount due') ?></dt><dd class="tabular-nums"><?= $currency ?> <?= $fmt((float) ($proration['due'] ?? 0)) ?></dd></div>
         </dl>
         <p class="mt-2 text-[10px] text-slate-400">
-            <?= !empty($gatewayAutomatic) ? 'Gateway otomatis aktif — tautan pembayaran dibuat saat checkout.' : 'Mode pembayaran manual: verifikasi transfer oleh admin.' ?>
+            <?= !empty($gatewayAutomatic) ? t('Automatic gateway active — a payment link is created at checkout.') : t('Manual payment mode: transfers are verified by an admin.') ?>
         </p>
     </div>
 </section>

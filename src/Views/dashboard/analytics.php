@@ -274,7 +274,7 @@ $renderDimList = static function (array $items, string $emptyMsg, string $suffix
             <span class="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300"><span class="h-2.5 w-2.5 rounded-full bg-sky-500"></span> Unique Visitors</span>
         </div>
     </div>
-    <div id="trafficTrendChart" class="w-full min-h-[220px]"></div>
+    <div id="trafficTrendChart" class="w-full min-w-0 min-h-[220px]" data-empty="<?= Security::e(t('No traffic data in this range.')) ?>"></div>
 </div>
 
 <!-- Dimensions Grid -->

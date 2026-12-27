@@ -64,7 +64,8 @@ $num = static fn(int|string $n): string => number_format((int) $n, 0, ',', '.');
 </div>
 
 <div class="from-card overflow-x-auto p-4">
-    <table class="w-full text-left text-xs">
+    <div class="-mx-1 overflow-x-auto pb-1">
+        <table class="w-full text-left text-xs min-w-[26rem]">
         <thead>
         <tr class="text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500">
             <th class="py-2 pr-3">Reference</th>
@@ -131,6 +132,7 @@ $num = static fn(int|string $n): string => number_format((int) $n, 0, ',', '.');
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
 </div>
 
 <section class="from-card mt-4 p-4">

@@ -1086,6 +1086,32 @@ if ($shouldRun('reports')) {
 // ---------------------------------------------------------------------------
 // Ops, keamanan akun & growth (Fase 9)
 // ---------------------------------------------------------------------------
+$suite->startGroup('ui');
+
+// ---------------------------------------------------------------- UI & keamanan rute
+$view = static fn(string $rel): string => (string) file_get_contents($rootDir . '/src/Views/' . $rel);
+
+$suite->assertSame('ui: tombol Cetak hanya memicu satu dialog', 1, substr_count($view('dashboard/reports.php'), 'frame.contentWindow.print()'));
+$suite->assertTrue('ui: lembar cetak menunggu gambar selesai dimuat', str_contains($view('dashboard/reports.php'), "image.addEventListener('load'"));
+$suite->assertTrue('ui: kartu laporan bisa menyusut di ponsel', str_contains($view('dashboard/reports.php'), 'report-card from-card min-w-0'));
+$suite->assertSame('ui: semua kanvas laporan dibatasi lebar induk', substr_count($view('dashboard/reports.php'), '<canvas'), substr_count($view('dashboard/reports.php'), 'class="max-w-full"'));
+$suite->assertTrue('ui: sidebar dashboard tanpa pemilih bahasa', !str_contains($view('layout.php'), '<span class="text-slate-500 dark:text-slate-400"><?= t(\'Language\') ?></span>'));
+$suite->assertTrue('ui: topbar dashboard punya pemilih bahasa', str_contains($view('layout.php'), 'I18n::switchUrl($locale)'));
+
+$dashboardViews = glob($rootDir . '/src/Views/dashboard/*.php') ?: [];
+$adminRefs = array_values(array_filter($dashboardViews, static fn(string $f): bool => str_contains((string) file_get_contents($f), '/admin')));
+$suite->assertSame('ui: view tenant tidak menautkan rute /admin', [], $adminRefs);
+$suite->assertTrue('ui: halaman pengaturan tanpa blok "Admin notes"', !str_contains($view('dashboard/settings.php'), "t('Admin notes')"));
+
+$suite->assertTrue('ui: homepage punya drawer navigasi mobile', str_contains($view('landing.php'), 'id="landingMenu"') && str_contains($view('landing.php'), 'id="landingMenuBtn"'));
+$suite->assertTrue('ui: badge Privacy-First disembunyikan di ponsel', str_contains($view('landing.php'), 'from-badge hidden shrink-0'));
+
+$suite->assertTrue('ui: snippet domain membungkus baris', str_contains($view('dashboard/sites.php'), 'whitespace-pre-wrap break-all'));
+$suite->assertTrue('ui: pemicu chat/latency punya pesan kosong terlokalisasi', str_contains((string) file_get_contents($rootDir . '/public/assets/js/charts.js'), 'data-empty'));
+$suite->assertTrue('security: panel admin mengirim noindex + no-store', str_contains((string) file_get_contents($rootDir . '/src/Http/AdminRouter.php'), "X-Robots-Tag: noindex, nofollow") && str_contains((string) file_get_contents($rootDir . '/src/Http/AdminRouter.php'), "Cache-Control: no-store"));
+$suite->assertTrue('security: /robots.txt melarang area privat', str_contains((string) file_get_contents($rootDir . '/public/index.php'), "Disallow: /admin"));
+$suite->assertTrue('ui: dashboard mengirim noindex', str_contains($view('layout.php'), "header('X-Robots-Tag: noindex, nofollow')"));
+
 $suite->startGroup('ops');
 
 // TOTP (RFC 6238) — veem kode konsisten & verifikasi jendela waktu

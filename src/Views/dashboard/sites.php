@@ -140,12 +140,12 @@ $tzList = [
                     $isLocked = !empty($site['is_locked']);
                     $isActive = !empty($site['is_active']) && !$isLocked;
                 ?>
-                <div class="from-card p-5 space-y-4 <?= $isLocked ? 'border-amber-300/80 bg-amber-50/30 dark:border-amber-900/50 dark:bg-amber-950/10' : '' ?>" data-site-card="<?= (int) $site['id'] ?>">
+                <div class="from-card min-w-0 overflow-hidden p-4 space-y-4 sm:p-5 <?= $isLocked ? 'border-amber-300/80 bg-amber-50/30 dark:border-amber-900/50 dark:bg-amber-950/10' : '' ?>" data-site-card="<?= (int) $site['id'] ?>">
                     <div class="flex flex-wrap items-start justify-between gap-3">
-                        <div class="space-y-1">
+                        <div class="min-w-0 space-y-1">
                             <div class="flex flex-wrap items-center gap-2">
-                                <h3 class="text-base font-bold text-slate-900 dark:text-white"><?= Security::e((string) $site['name']) ?></h3>
-                                <span class="font-mono text-xs text-slate-500 dark:text-slate-400"><?= Security::e((string) $site['domain']) ?></span>
+                                <h3 class="min-w-0 break-words text-base font-bold text-slate-900 dark:text-white"><?= Security::e((string) $site['name']) ?></h3>
+                                <span class="min-w-0 break-all font-mono text-xs text-slate-500 dark:text-slate-400"><?= Security::e((string) $site['domain']) ?></span>
                                 <?php if ($isLocked): ?>
                                     <span class="from-badge bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300"><?= t('Locked / archived') ?></span>
                                 <?php else: ?>
@@ -154,7 +154,7 @@ $tzList = [
                                 <span class="from-badge bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"><?= Security::e((string) $site['timezone']) ?></span>
                             </div>
                             <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-                                <span><?= t('Site key') ?>: <strong class="font-mono text-slate-700 dark:text-slate-200"><?= Security::e((string) $site['site_key']) ?></strong></span>
+                                <span class="min-w-0 break-all"><?= t('Site key') ?>: <strong class="font-mono text-slate-700 dark:text-slate-200"><?= Security::e((string) $site['site_key']) ?></strong></span>
                                 <span><?= t('Pageviews this month') ?>: <strong class="tabular-nums text-slate-700 dark:text-slate-200"><?= number_format((int) $site['month_pageviews'], 0, ',', '.') ?></strong></span>
                                 <?php if (!empty($site['custom_collector_domain'])): ?>
                                     <span>CNAME: <strong class="font-mono text-indigo-600 dark:text-indigo-400"><?= Security::e((string) $site['custom_collector_domain']) ?></strong></span>
@@ -188,7 +188,7 @@ $tzList = [
                     </div>
 
                     <!-- Tracking Snippet Box -->
-                    <div class="rounded-xl border border-slate-200 bg-slate-900 p-3.5 text-slate-100 dark:border-slate-800">
+                    <div class="min-w-0 rounded-xl border border-slate-200 bg-slate-900 p-3 text-slate-100 sm:p-3.5 dark:border-slate-800">
                         <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
                             <span class="text-[11px] font-semibold uppercase tracking-wider text-emerald-400"><?= t('Snippet in <head> (< 2 KB)') ?></span>
                             <div class="flex items-center gap-2">
@@ -198,7 +198,7 @@ $tzList = [
                                 </button>
                             </div>
                         </div>
-                        <pre class="overflow-x-auto text-xs font-mono text-emerald-200"><code><?= Security::e($snippetInfo['snippet']) ?></code></pre>
+                        <pre class="max-w-full overflow-x-auto whitespace-pre-wrap break-all text-[11px] leading-relaxed font-mono text-emerald-200 sm:text-xs"><code class="break-all"><?= Security::e($snippetInfo['snippet']) ?></code></pre>
                     </div>
 
                     <!-- Share Link Row -->
@@ -209,7 +209,7 @@ $tzList = [
                                 <span class="from-badge bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><?= t('Available on Starter & Premium') ?></span>
                                 <a href="/app/billing" class="font-medium text-emerald-600 hover:underline dark:text-emerald-400"><?= t('Upgrade plan') ?></a>
                             <?php elseif (!empty($site['share_url'])): ?>
-                                <a href="<?= Security::e((string) $site['share_url']) ?>" target="_blank" class="font-mono text-emerald-600 hover:underline dark:text-emerald-400"><?= Security::e((string) $site['share_url']) ?></a>
+                                <a href="<?= Security::e((string) $site['share_url']) ?>" target="_blank" class="min-w-0 break-all font-mono text-emerald-600 hover:underline dark:text-emerald-400"><?= Security::e((string) $site['share_url']) ?></a>
                                 <button type="button" class="from-btn-secondary py-1 px-2.5 text-[11px] copy-text-btn" data-text="<?= Security::e((string) $site['share_url']) ?>"><?= t('Copy') ?></button>
                                 <button type="button" class="from-btn-danger py-1 px-2.5 text-[11px] revoke-share-btn" data-site-id="<?= (int) $site['id'] ?>"><?= t('Revoke link') ?></button>
                             <?php else: ?>

@@ -48,7 +48,8 @@ $cards = [
 <div class="grid gap-4 lg:grid-cols-2">
     <div class="from-card p-4">
         <h2 class="mb-3 text-sm font-semibold text-slate-900 dark:text-white">Plan distribution</h2>
-        <table class="w-full text-left text-xs">
+        <div class="-mx-1 overflow-x-auto pb-1">
+            <table class="w-full text-left text-xs min-w-[26rem]">
             <thead>
             <tr class="text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500">
                 <th class="py-2 pr-3">Plan</th>
@@ -74,6 +75,7 @@ $cards = [
             <?php endforeach; ?>
             </tbody>
         </table>
+        </div>
         <p class="mt-3 text-[11px] text-slate-500 dark:text-slate-400">
             <?= $num($stats['admins']) ?> active superadmin accounts.
         </p>
@@ -84,7 +86,8 @@ $cards = [
         <?php if ($stats['cron'] === []): ?>
             <p class="text-xs text-slate-500 dark:text-slate-400">No cron records yet. Run <code>php cron/run.php --module=all</code>.</p>
         <?php else: ?>
-            <table class="w-full text-left text-xs">
+            <div class="-mx-1 overflow-x-auto pb-1">
+                <table class="w-full text-left text-xs min-w-[26rem]">
                 <thead>
                 <tr class="text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500">
                     <th class="py-2 pr-3">Task</th>
@@ -109,6 +112,7 @@ $cards = [
                 <?php endforeach; ?>
                 </tbody>
             </table>
+            </div>
         <?php endif; ?>
     </div>
 </div>

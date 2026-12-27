@@ -182,14 +182,14 @@ $topDevice = $report['devices'][0] ?? null;
             <?= Security::e((string) $summary['first_seen']) ?> → <?= Security::e((string) $summary['last_seen']) ?> UTC
         </p>
     </div>
-    <div id="reportToolbar" class="flex flex-wrap items-end gap-2">
-        <form method="get" action="/app/reports" class="flex items-end gap-2">
-            <select name="month" class="from-input py-1.5 text-xs" aria-label="<?= Security::e(t('Month')) ?>">
+    <div id="reportToolbar" class="flex w-full flex-wrap items-end gap-2 sm:w-auto">
+        <form method="get" action="/app/reports" class="flex w-full min-w-0 flex-wrap items-end gap-2 sm:w-auto sm:flex-nowrap">
+            <select name="month" class="from-input min-w-0 flex-1 py-1.5 text-xs sm:flex-none" aria-label="<?= Security::e(t('Month')) ?>">
                 <?php for ($m = 1; $m <= 12; $m++): ?>
                     <option value="<?= $m ?>" <?= (int) $period['month'] === $m ? 'selected' : '' ?>><?= Security::e(ReportService::monthLabel($m)) ?></option>
                 <?php endfor; ?>
             </select>
-            <select name="year" class="from-input py-1.5 text-xs" aria-label="<?= Security::e(t('Year')) ?>">
+            <select name="year" class="from-input min-w-0 flex-1 py-1.5 text-xs sm:flex-none" aria-label="<?= Security::e(t('Year')) ?>">
                 <?php foreach ($reportYears as $year): ?>
                     <option value="<?= (int) $year ?>" <?= (int) $period['year'] === (int) $year ? 'selected' : '' ?>><?= (int) $year ?></option>
                 <?php endforeach; ?>
@@ -199,8 +199,8 @@ $topDevice = $report['devices'][0] ?? null;
             </select>
             <button type="submit" class="from-btn-primary py-1.5 text-xs"><?= t('Show') ?></button>
         </form>
-        <button type="button" id="exportJpgBtn" class="from-btn-primary py-1.5 text-xs"><?= t('Download JPG (A4 portrait)') ?></button>
-        <button type="button" id="printBtn" class="from-btn-secondary py-1.5 text-xs"><?= t('Print') ?></button>
+        <button type="button" id="exportJpgBtn" class="from-btn-primary flex-1 py-1.5 text-xs sm:flex-none"><?= t('Download JPG (A4 portrait)') ?></button>
+        <button type="button" id="printBtn" class="from-btn-secondary flex-1 py-1.5 text-xs sm:flex-none"><?= t('Print') ?></button>
     </div>
 </div>
 
@@ -230,9 +230,9 @@ $topDevice = $report['devices'][0] ?? null;
     <?php endforeach; ?>
 </div>
 
-<div class="report-grid grid grid-cols-1 gap-3 lg:grid-cols-2 xl:grid-cols-3">
+<div class="report-grid grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2 xl:grid-cols-3">
 
-    <section class="report-card from-card p-4 xl:col-span-2">
+    <section class="report-card from-card min-w-0 overflow-hidden p-4 xl:col-span-2">
         <div class="mb-3 flex items-start justify-between gap-2">
             <div>
                 <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Monthly history</h2>
@@ -240,7 +240,7 @@ $topDevice = $report['devices'][0] ?? null;
             </div>
             <p class="text-right text-[10px] text-slate-400"><?= t('peak') ?><br><span class="text-[12px] font-semibold text-slate-700 dark:text-slate-200"><?= $monthPeak !== null ? Security::e((string) $monthPeak['label']) . ' · ' . $num((int) $monthPeak['pageviews']) : '—' ?></span></p>
         </div>
-        <div class="relative h-48"><canvas id="chart-monthly"></canvas></div>
+        <div class="relative h-48 w-full min-w-0"><canvas class="max-w-full" id="chart-monthly"></canvas></div>
         <div class="mt-3 flex flex-wrap gap-1.5">
             <?php foreach ($monthRows as $row): ?>
                 <span class="rounded bg-slate-50 px-1.5 py-0.5 text-[10px] tabular-nums text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
@@ -250,15 +250,15 @@ $topDevice = $report['devices'][0] ?? null;
         </div>
     </section>
 
-    <section class="report-card from-card p-4">
+    <section class="report-card from-card min-w-0 overflow-hidden p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Devices</h2>
             <p class="mt-0.5 text-[10px] text-slate-400"><?= $num($deviceTotal) ?> <?= t('device sessions') ?><?= $topDevice !== null ? ' · ' . t('top:') . ' ' . Security::e(ucfirst((string) $topDevice['label'])) : '' ?></p>
         </div>
-        <div class="relative h-48"><canvas id="chart-devices"></canvas></div>
+        <div class="relative h-48 w-full min-w-0"><canvas class="max-w-full" id="chart-devices"></canvas></div>
     </section>
 
-    <section class="report-card from-card p-4 xl:col-span-2">
+    <section class="report-card from-card min-w-0 overflow-hidden p-4 xl:col-span-2">
         <div class="mb-3 flex items-start justify-between gap-2">
             <div>
                 <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Days of month</h2>
@@ -266,18 +266,18 @@ $topDevice = $report['devices'][0] ?? null;
             </div>
             <p class="text-right text-[10px] text-slate-400"><?= t('peak') ?><br><span class="text-[12px] font-semibold text-slate-700 dark:text-slate-200"><?= $dayPeak !== null ? $num((int) $dayPeak['pageviews']) . ' · ' . t('day') . ' ' . (int) $dayPeak['day'] : '—' ?></span></p>
         </div>
-        <div class="relative h-48"><canvas id="chart-days"></canvas></div>
+        <div class="relative h-48 w-full min-w-0"><canvas class="max-w-full" id="chart-days"></canvas></div>
     </section>
 
-    <section class="report-card from-card p-4">
+    <section class="report-card from-card min-w-0 overflow-hidden p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Operating systems</h2>
             <p class="mt-0.5 text-[10px] text-slate-400"><?= $num(array_sum(array_map(static fn(array $r): int => (int) $r['hits'], $report['os']))) ?> <?= t('sessions') ?></p>
         </div>
-        <div class="relative h-48"><canvas id="chart-os"></canvas></div>
+        <div class="relative h-48 w-full min-w-0"><canvas class="max-w-full" id="chart-os"></canvas></div>
     </section>
 
-    <section class="report-card from-card p-4 xl:col-span-2">
+    <section class="report-card from-card min-w-0 overflow-hidden p-4 xl:col-span-2">
         <div class="mb-3 flex items-start justify-between gap-2">
             <div>
                 <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Hours (UTC)</h2>
@@ -285,10 +285,10 @@ $topDevice = $report['devices'][0] ?? null;
             </div>
             <p class="text-right text-[10px] text-slate-400"><?= t('busiest hour') ?><br><span class="text-[12px] font-semibold text-slate-700 dark:text-slate-200"><?= $hourPeak !== null ? sprintf('%02d:00', (int) $hourPeak['hour']) . ' · ' . $num((int) $hourPeak['pageviews']) : '—' ?></span></p>
         </div>
-        <div class="relative h-44"><canvas id="chart-hours"></canvas></div>
+        <div class="relative h-44 w-full min-w-0"><canvas class="max-w-full" id="chart-hours"></canvas></div>
     </section>
 
-    <section class="report-card from-card p-4">
+    <section class="report-card from-card min-w-0 overflow-hidden p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Browsers</h2>
             <p class="mt-0.5 text-[10px] text-slate-400"><?= t('top browsers') ?></p>
@@ -296,31 +296,31 @@ $topDevice = $report['devices'][0] ?? null;
         <?= $meter($report['browsers'], 'label', 'hits', 6) ?>
     </section>
 
-    <section class="report-card from-card p-4">
+    <section class="report-card from-card min-w-0 overflow-hidden p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Days of week</h2>
             <p class="mt-0.5 text-[10px] text-slate-400"><?= t('pageviews per weekday') ?></p>
         </div>
-        <div class="relative h-44"><canvas id="chart-dow"></canvas></div>
+        <div class="relative h-44 w-full min-w-0"><canvas class="max-w-full" id="chart-dow"></canvas></div>
     </section>
 
-    <section class="report-card from-card p-4">
+    <section class="report-card from-card min-w-0 overflow-hidden p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">HTTP status</h2>
             <p class="mt-0.5 text-[10px] text-slate-400">404: <?= $num((int) $summary['not_found']) ?> · <?= t('the rest succeeded') ?></p>
         </div>
-        <div class="relative h-44"><canvas id="chart-status"></canvas></div>
+        <div class="relative h-44 w-full min-w-0"><canvas class="max-w-full" id="chart-status"></canvas></div>
     </section>
 
-    <section class="report-card from-card p-4">
+    <section class="report-card from-card min-w-0 overflow-hidden p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">File type</h2>
             <p class="mt-0.5 text-[10px] text-slate-400"><?= t('most requested extensions') ?></p>
         </div>
-        <div class="relative h-44"><canvas id="chart-filetype"></canvas></div>
+        <div class="relative h-44 w-full min-w-0"><canvas class="max-w-full" id="chart-filetype"></canvas></div>
     </section>
 
-    <section class="report-card from-card p-4">
+    <section class="report-card from-card min-w-0 overflow-hidden p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Locales (TOP <?= ReportService::TOP ?>)</h2>
             <p class="mt-0.5 text-[10px] text-slate-400"><?= t('visitor countries') ?></p>
@@ -328,7 +328,7 @@ $topDevice = $report['devices'][0] ?? null;
         <?= $meter($localeRows, 'label', 'hits', 8, static fn(array $r): string => $r['flag'] . $r['label']) ?>
     </section>
 
-    <section class="report-card from-card p-4">
+    <section class="report-card from-card min-w-0 overflow-hidden p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pages-URL (TOP <?= ReportService::TOP ?>)</h2>
             <p class="mt-0.5 text-[10px] text-slate-400"><?= t('most opened pages') ?></p>
@@ -336,7 +336,7 @@ $topDevice = $report['devices'][0] ?? null;
         <?= $meter($report['pages_url'], 'path', 'hits', 8) ?>
     </section>
 
-    <section class="report-card from-card p-4">
+    <section class="report-card from-card min-w-0 overflow-hidden p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Connect to site from</h2>
             <p class="mt-0.5 text-[10px] text-slate-400"><?= t('referral sources') ?></p>
@@ -344,7 +344,7 @@ $topDevice = $report['devices'][0] ?? null;
         <?= $meter($report['connect_from'], 'label', 'hits', 7) ?>
     </section>
 
-    <section class="report-card from-card p-4">
+    <section class="report-card from-card min-w-0 overflow-hidden p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Visit duration</h2>
             <p class="mt-0.5 text-[10px] text-slate-400"><?= t('average') ?> <?= $duration((int) $summary['avg_duration_sec']) ?></p>
@@ -352,7 +352,7 @@ $topDevice = $report['devices'][0] ?? null;
         <?= $meter($report['durations'], 'label', 'sessions', 6) ?>
     </section>
 
-    <section class="report-card from-card p-4">
+    <section class="report-card from-card min-w-0 overflow-hidden p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Robots / spiders</h2>
             <p class="mt-0.5 text-[10px] text-slate-400"><?= t('respected bots') ?></p>
@@ -364,7 +364,7 @@ $topDevice = $report['devices'][0] ?? null;
         <?php endif; ?>
     </section>
 
-    <section class="report-card from-card p-4">
+    <section class="report-card from-card min-w-0 overflow-hidden p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Search engines</h2>
             <p class="mt-0.5 text-[10px] text-slate-400"><?= t('visits from search engines') ?></p>
@@ -376,7 +376,7 @@ $topDevice = $report['devices'][0] ?? null;
         <?php endif; ?>
     </section>
 
-    <section class="report-card from-card p-4">
+    <section class="report-card from-card min-w-0 overflow-hidden p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Search keyphrases</h2>
             <p class="mt-0.5 text-[10px] text-slate-400"><?= t('search phrases (full URLs are never stored)') ?></p>
@@ -388,7 +388,7 @@ $topDevice = $report['devices'][0] ?? null;
         <?php endif; ?>
     </section>
 
-    <section class="report-card from-card p-4">
+    <section class="report-card from-card min-w-0 overflow-hidden p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Search keywords</h2>
             <p class="mt-0.5 text-[10px] text-slate-400"><?= t('tokens from keyphrases') ?></p>
@@ -408,7 +408,7 @@ $topDevice = $report['devices'][0] ?? null;
         <?php endif; ?>
     </section>
 
-    <section class="report-card from-card p-4">
+    <section class="report-card from-card min-w-0 overflow-hidden p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Downloads</h2>
             <p class="mt-0.5 text-[10px] text-slate-400"><?= t('downloaded files') ?></p>
@@ -422,7 +422,7 @@ $topDevice = $report['devices'][0] ?? null;
         <?php endif; ?>
     </section>
 
-    <section class="report-card from-card p-4">
+    <section class="report-card from-card min-w-0 overflow-hidden p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Hosts (anonim)</h2>
             <p class="mt-0.5 text-[10px] text-slate-400"><?= t('daily visitor hash, raw IPs are never stored') ?></p>
@@ -436,7 +436,7 @@ $topDevice = $report['devices'][0] ?? null;
         <?php endif; ?>
     </section>
 
-    <section class="report-card from-card p-4">
+    <section class="report-card from-card min-w-0 overflow-hidden p-4">
         <div class="mb-3">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Authenticated users</h2>
             <p class="mt-0.5 text-[10px] text-slate-400">kosong by design</p>
@@ -449,7 +449,7 @@ $topDevice = $report['devices'][0] ?? null;
 </div>
 
 <?php if (!empty($vitals)): ?>
-    <section class="report-card from-card mt-3 p-4">
+    <section class="report-card from-card mt-3 min-w-0 overflow-hidden p-4">
         <div class="mb-3 flex items-start justify-between gap-2">
             <div>
                 <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Core Web Vitals (RUM 30 hari)</h2>
@@ -516,39 +516,54 @@ $topDevice = $report['devices'][0] ?? null;
 
         if (printBtn) {
             printBtn.addEventListener('click', function () {
+                if (printBtn.disabled) { return; }
                 var original = printBtn.textContent;
                 printBtn.disabled = true;
                 printBtn.textContent = <?= json_encode(t('Preparing…')) ?>;
+                var done = function () {
+                    printBtn.disabled = false;
+                    printBtn.textContent = original;
+                };
                 fetchSheet().then(function (svg) {
                     var frame = document.createElement('iframe');
                     frame.setAttribute('aria-hidden', 'true');
                     frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
                     document.body.appendChild(frame);
+                    var printed = false;
+                    var printOnce = function () {
+                        // Satu lembar = satu dialog cetak. Dialog yang sama bisa
+                        // terpicu dari onload gambar dan from event load, jadi
+                        // dijaga flag + dilepas setelah afterprint.
+                        if (printed) { return; }
+                        printed = true;
+                        try {
+                            frame.contentWindow.focus();
+                            frame.contentWindow.print();
+                        } catch (e) {}
+                        done();
+                    };
                     var doc = frame.contentWindow.document;
                     doc.open();
                     doc.write(sheetHtml(svg));
                     doc.close();
-                    frame.onload = function () {
-                        try {
-                            frame.contentWindow.focus();
-                            frame.contentWindow.print();
-                        } finally {
-                            setTimeout(function () { frame.remove(); }, 60000);
-                            printBtn.disabled = false;
-                            printBtn.textContent = original;
-                        }
-                    };
-                    setTimeout(function () {
-                        if (!frame.isConnected) { return; }
-                        try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch (e) {}
-                        setTimeout(function () { frame.remove(); }, 60000);
-                        printBtn.disabled = false;
-                        printBtn.textContent = original;
-                    }, 800);
+                    var printDoc = frame.contentDocument || frame.contentWindow.document;
+                    var image = printDoc ? printDoc.querySelector('img') : null;
+                    if (image && !image.complete) {
+                        image.addEventListener('load', function () { setTimeout(printOnce, 60); });
+                        image.addEventListener('error', printOnce);
+                        // jaring pengaman bila event load tidak pernah datang
+                        setTimeout(printOnce, 1500);
+                    } else {
+                        setTimeout(printOnce, 60);
+                    }
+                    try {
+                        frame.contentWindow.addEventListener('afterprint', function () {
+                            setTimeout(function () { frame.remove(); }, 500);
+                        });
+                    } catch (e) {}
                 }).catch(function () {
                     window.open(exportUrl, '_blank');
-                    printBtn.disabled = false;
-                    printBtn.textContent = original;
+                    done();
                 });
             });
         }
@@ -559,9 +574,15 @@ $topDevice = $report['devices'][0] ?? null;
             var tickColor = '#94a3b8';
             var gridColor = 'rgba(148, 163, 184, 0.22)';
 
+            var narrow = window.matchMedia && window.matchMedia('(max-width: 640px)').matches;
             Chart.defaults.font.family = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
-            Chart.defaults.font.size = 11;
+            Chart.defaults.font.size = narrow ? 10 : 11;
             Chart.defaults.color = tickColor;
+            var shortLabel = function (text) {
+                text = String(text);
+                if (!narrow || text.length <= 14) { return text; }
+                return text.slice(0, 13) + '…';
+            };
 
             Object.keys(data).forEach(function (key) {
                 var canvas = document.getElementById('chart-' + key);
@@ -603,8 +624,8 @@ $topDevice = $report['devices'][0] ?? null;
                                     boxHeight: 8,
                                     usePointStyle: true,
                                     pointStyle: 'circle',
-                                    padding: 10,
-                                    font: { size: 10 },
+                                    padding: narrow ? 8 : 10,
+                                    font: { size: narrow ? 9 : 10 },
                                     generateLabels: function (chart) {
                                         var ds = chart.data.datasets[0];
                                         var values = ds.data || [];
@@ -613,7 +634,7 @@ $topDevice = $report['devices'][0] ?? null;
                                             var value = Number(values[i] || 0);
                                             var pct = total > 0 ? ((value / total) * 100).toFixed(1).replace('.', ',') : '0';
                                             return {
-                                                text: label + ' · ' + fmt(value) + ' (' + pct + '%)',
+                                                text: shortLabel(label) + ' · ' + fmt(value) + ' (' + pct + '%)',
                                                 fillStyle: palette[i % palette.length],
                                                 strokeStyle: palette[i % palette.length],
                                                 lineWidth: 0,
@@ -640,13 +661,13 @@ $topDevice = $report['devices'][0] ?? null;
                             x: {
                                 grid: { display: false },
                                 border: { display: false },
-                                ticks: { color: tickColor, font: { size: 10 }, maxRotation: 0, autoSkipPadding: 8 }
+                                ticks: { color: tickColor, font: { size: narrow ? 9 : 10 }, maxRotation: 0, autoSkipPadding: 8, maxTicksLimit: narrow ? 5 : 12 }
                             },
                             y: {
                                 beginAtZero: true,
                                 border: { display: false },
                                 grid: { color: gridColor, drawTicks: false },
-                                ticks: { color: tickColor, font: { size: 10 }, precision: 0, callback: function (v) { return fmt(v); } }
+                                ticks: { color: tickColor, font: { size: narrow ? 9 : 10 }, precision: 0, maxTicksLimit: narrow ? 5 : 8, callback: function (v) { return fmt(v); } }
                             }
                         }
                     }

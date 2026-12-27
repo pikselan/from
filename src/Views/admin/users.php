@@ -69,7 +69,8 @@ $query = static function (array $overrides = []) use ($filters): string {
 </div>
 
 <div class="from-card overflow-x-auto p-4">
-    <table class="w-full text-left text-xs">
+    <div class="-mx-1 overflow-x-auto pb-1">
+        <table class="w-full text-left text-xs min-w-[26rem]">
         <thead>
         <tr class="text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500">
             <th class="py-2 pr-3">Tenant</th>
@@ -131,6 +132,7 @@ $query = static function (array $overrides = []) use ($filters): string {
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
 </div>
 
 <?php if ($result['pages'] > 1): ?>

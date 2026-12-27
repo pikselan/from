@@ -157,7 +157,8 @@ $scheduleLabel = $plan['seo_auto_schedule'] === 'frequent' ? t('Automatic daily/
         <p class="text-xs text-slate-400"><?= t('No history stored yet.') ?></p>
     <?php else: ?>
         <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs">
+            <div class="-mx-1 overflow-x-auto pb-1">
+                <table class="w-full min-w-[26rem] text-left text-xs">
                 <thead>
                     <tr class="border-b border-slate-200 text-slate-500 dark:border-slate-800">
                         <th class="py-2 pr-3"><?= t('Time (UTC)') ?></th>
@@ -181,6 +182,7 @@ $scheduleLabel = $plan['seo_auto_schedule'] === 'frequent' ? t('Automatic daily/
                     <?php endforeach; ?>
                 </tbody>
             </table>
+            </div>
         </div>
     <?php endif; ?>
 </div>

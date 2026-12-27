@@ -39,35 +39,95 @@ $isLoggedIn = !empty($currentUser);
 <body class="min-h-full font-sans antialiased bg-slate-50 text-slate-900 dark:bg-[#0b1210] dark:text-slate-100">
     <!-- Top Navigation -->
     <header class="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur dark:border-slate-800/80 dark:bg-[#0a100f]/85">
-        <div class="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-            <a href="/" class="flex items-center gap-2.5">
-                <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white font-bold shadow-sm dark:bg-emerald-500 dark:text-slate-950">
+        <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:gap-3 sm:px-6">
+            <a href="/" class="flex min-w-0 items-center gap-2.5">
+                <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white font-bold shadow-sm dark:bg-emerald-500 dark:text-slate-950">
                     <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M4 19V5h14M4 12h10" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 </span>
-                <span class="text-lg font-bold tracking-tight text-slate-900 dark:text-white"><?= Security::e($appName) ?></span>
-                <span class="from-badge bg-emerald-50 text-emerald-700 border border-emerald-200/70 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800">Privacy-First</span>
+                <span class="truncate text-base font-bold tracking-tight text-slate-900 sm:text-lg dark:text-white"><?= Security::e($appName) ?></span>
+                <span class="from-badge hidden shrink-0 border border-emerald-200/70 bg-emerald-50 text-emerald-700 sm:inline-flex dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">Privacy-First</span>
             </a>
-            <nav class="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600 dark:text-slate-300">
+
+            <nav class="hidden items-center gap-6 text-sm font-medium text-slate-600 lg:flex dark:text-slate-300" aria-label="<?= Security::e(t('Main navigation')) ?>">
                 <a href="#fitur" class="hover:text-emerald-600 dark:hover:text-emerald-400"><?= t('Features') ?></a>
                 <a href="#privasi" class="hover:text-emerald-600 dark:hover:text-emerald-400"><?= t('Privacy') ?></a>
                 <a href="#harga" class="hover:text-emerald-600 dark:hover:text-emerald-400"><?= t('Pricing') ?></a>
                 <a href="/demo" class="hover:text-emerald-600 dark:hover:text-emerald-400"><?= t('Snippet demo') ?></a>
             </nav>
-            <div class="flex items-center gap-2.5">
-                <?php $variant = 'bare'; require __DIR__ . '/partials/lang-switcher.php'; ?>
-                <button id="landingThemeToggle" type="button" class="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800" aria-label="<?= Security::e(t('Toggle theme')) ?>">
-                    <svg class="h-4 w-4 hidden dark:block" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
-                    <svg class="h-4 w-4 block dark:hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
-                </button>
-                <?php if ($isLoggedIn): ?>
-                    <a href="/app" class="from-btn-primary"><?= t('Open dashboard') ?></a>
+
+            <div class="flex shrink-0 items-center gap-2">
+                <!-- Desktop-only controls -->
+                <div class="hidden items-center gap-2.5 sm:flex">
+                    <?php $variant = 'bare'; require __DIR__ . '/partials/lang-switcher.php'; ?>
+                    <button id="landingThemeToggle" type="button" class="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800" aria-label="<?= Security::e(t('Toggle theme')) ?>">
+                        <svg class="h-4 w-4 hidden dark:block" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+                        <svg class="h-4 w-4 block dark:hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
+                    </button>
+                    <?php if ($isLoggedIn): ?>
+                        <a href="/app" class="from-btn-primary"><?= t('Open dashboard') ?></a>
+                    <?php else: ?>
+                        <a href="/login" class="from-btn-secondary"><?= t('Sign in') ?></a>
+                        <a href="/register" class="from-btn-primary"><?= t('Start free') ?></a>
+                    <?php endif; ?>
+                </div>
+
+                <!-- Mobile-only CTA + menu button -->
+                <?php if (!$isLoggedIn): ?>
+                    <a href="/register" class="from-btn-primary whitespace-nowrap px-3 py-1.5 text-xs sm:hidden"><?= t('Start free') ?></a>
                 <?php else: ?>
-                    <a href="/login" class="from-btn-secondary"><?= t('Sign in') ?></a>
-                    <a href="/register" class="from-btn-primary"><?= t('Start free') ?></a>
+                    <a href="/app" class="from-btn-primary whitespace-nowrap px-3 py-1.5 text-xs sm:hidden"><?= t('Open dashboard') ?></a>
                 <?php endif; ?>
+                <button id="landingMenuBtn" type="button" class="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 lg:hidden dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800" aria-label="<?= Security::e(t('Open menu')) ?>" aria-controls="landingMenu" aria-expanded="false">
+                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+                </button>
             </div>
         </div>
     </header>
+
+    <!-- Mobile navigation drawer (sidebar) -->
+    <div id="landingMenuBackdrop" class="fixed inset-0 z-40 hidden bg-slate-900/50 backdrop-blur-sm lg:hidden"></div>
+    <aside id="landingMenu" class="fixed inset-y-0 right-0 z-50 flex w-72 max-w-[85vw] translate-x-full flex-col border-l border-slate-200 bg-white shadow-xl transition-transform duration-200 lg:hidden dark:border-slate-800 dark:bg-[#0e1614]" aria-hidden="true" aria-label="<?= Security::e(t('Main navigation')) ?>">
+        <div class="flex h-16 shrink-0 items-center justify-between border-b border-slate-100 px-4 dark:border-slate-800/80">
+            <span class="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
+                <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M4 19V5h14M4 12h10" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </span>
+                <?= Security::e($appName) ?>
+            </span>
+            <button id="landingMenuCloseBtn" type="button" class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="<?= Security::e(t('Close menu')) ?>">
+                <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+        </div>
+
+        <nav class="min-h-0 flex-1 space-y-1 overflow-y-auto p-3 text-sm font-medium text-slate-700 dark:text-slate-200">
+            <a href="#fitur" class="landing-menu-link flex items-center gap-2 rounded-lg px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800"><?= t('Features') ?></a>
+            <a href="#privasi" class="landing-menu-link flex items-center gap-2 rounded-lg px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800"><?= t('Privacy') ?></a>
+            <a href="#harga" class="landing-menu-link flex items-center gap-2 rounded-lg px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800"><?= t('Pricing') ?></a>
+            <a href="/demo" class="landing-menu-link flex items-center gap-2 rounded-lg px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800"><?= t('Snippet demo') ?></a>
+        </nav>
+
+        <div class="shrink-0 space-y-3 border-t border-slate-100 p-4 dark:border-slate-800/80">
+            <div class="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium dark:border-slate-800 dark:bg-slate-900">
+                <span class="text-slate-500 dark:text-slate-400"><?= t('Language') ?></span>
+                <span class="inline-flex overflow-hidden rounded-md border border-slate-200 dark:border-slate-700">
+                    <?php foreach (I18n::SUPPORTED as $locale): ?>
+                        <a href="<?= Security::e(I18n::switchUrl($locale)) ?>" lang="<?= Security::e($locale) ?>"
+                           class="px-2 py-0.5 <?= I18n::is($locale) ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950' : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800' ?>"><?= Security::e(I18n::shortLabel($locale)) ?></a>
+                    <?php endforeach; ?>
+                </span>
+            </div>
+            <button id="landingThemeToggleMobile" type="button" class="flex w-full items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
+                <span><?= t('Toggle light / dark mode') ?></span>
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
+            </button>
+            <?php if ($isLoggedIn): ?>
+                <a href="/app" class="from-btn-primary w-full"><?= t('Open dashboard') ?></a>
+            <?php else: ?>
+                <a href="/login" class="from-btn-secondary w-full"><?= t('Sign in') ?></a>
+                <a href="/register" class="from-btn-primary w-full"><?= t('Sign up free') ?></a>
+            <?php endif; ?>
+        </div>
+    </aside>
 
     <!-- Hero Section -->
     <section class="relative overflow-hidden border-b border-slate-200/70 dark:border-slate-800/80">
@@ -75,7 +135,7 @@ $isLoggedIn = !empty($currentUser);
             <div class="lg:col-span-6 space-y-6">
                 <div class="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
                     <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
-                    <?= Security::e(Brand::PHILOSOPHY) ?> &middot; <?= t('Privacy-first') ?> &middot; <?= t('Multi-tenant SaaS') ?>
+                    <?= Security::e(Brand::PHILOSOPHY) ?><span class="hidden sm:inline"> &middot; <?= t('Privacy-first') ?> &middot; <?= t('Multi-tenant SaaS') ?></span>
                 </div>
                 <p class="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-600 dark:text-emerald-400"><?= Security::e(Brand::tagline()) ?></p>
                 <h1 class="text-4xl font-extrabold tracking-tight text-slate-900 sm:text-5xl dark:text-white leading-[1.1]">
@@ -321,13 +381,37 @@ $isLoggedIn = !empty($currentUser);
     </footer>
     <script>
         (function () {
-            var btn = document.getElementById('landingThemeToggle');
-            if (btn) {
-                btn.addEventListener('click', function () {
-                    var isDark = document.documentElement.classList.toggle('dark');
-                    try { localStorage.setItem('from_theme', isDark ? 'dark' : 'light'); } catch (e) {}
-                });
-            }
+            var toggleTheme = function () {
+                var isDark = document.documentElement.classList.toggle('dark');
+                try { localStorage.setItem('from_theme', isDark ? 'dark' : 'light'); } catch (e) {}
+            };
+            ['landingThemeToggle', 'landingThemeToggleMobile'].forEach(function (id) {
+                var btn = document.getElementById(id);
+                if (btn) { btn.addEventListener('click', toggleTheme); }
+            });
+
+            var menu = document.getElementById('landingMenu');
+            var backdrop = document.getElementById('landingMenuBackdrop');
+            var openBtn = document.getElementById('landingMenuBtn');
+            var closeBtn = document.getElementById('landingMenuCloseBtn');
+            if (!menu || !openBtn) { return; }
+
+            var setOpen = function (open) {
+                menu.classList.toggle('translate-x-full', !open);
+                menu.setAttribute('aria-hidden', open ? 'false' : 'true');
+                openBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+                if (backdrop) { backdrop.classList.toggle('hidden', !open); }
+                document.body.style.overflow = open ? 'hidden' : '';
+            };
+            openBtn.addEventListener('click', function () { setOpen(true); });
+            if (closeBtn) { closeBtn.addEventListener('click', function () { setOpen(false); }); }
+            if (backdrop) { backdrop.addEventListener('click', function () { setOpen(false); }); }
+            Array.prototype.forEach.call(document.querySelectorAll('.landing-menu-link'), function (link) {
+                link.addEventListener('click', function () { setOpen(false); });
+            });
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape') { setOpen(false); }
+            });
         })();
     </script>
 </body>

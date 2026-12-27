@@ -177,7 +177,7 @@ $isLoggedIn = !empty($_SESSION['user_id']);
                 <h2 class="text-base font-semibold text-slate-900 dark:text-white"><?= t('Collector response log (real time)') ?></h2>
                 <button type="button" id="clearLogBtn" class="from-btn-ghost text-xs"><?= t('Clear log') ?></button>
             </div>
-            <div id="collectorLog" class="min-h-[180px] max-h-[360px] overflow-y-auto rounded-xl bg-slate-950 p-4 font-mono text-xs text-emerald-300 space-y-2">
+            <div id="collectorLog" class="min-h-[180px] max-h-[360px] min-w-0 overflow-y-auto overflow-x-hidden rounded-xl bg-slate-950 p-3 font-mono text-[11px] leading-relaxed text-emerald-300 space-y-2 sm:p-4 sm:text-xs">
                 <div class="text-slate-400"><?= t('Waiting for interaction... When the origin matches, the') ?> <code>/t.js</code> <?= t('snippet sends pageviews and heartbeats while this tab is visible.') ?></div>
             </div>
         </div>
@@ -209,8 +209,8 @@ $isLoggedIn = !empty($_SESSION['user_id']);
 
         function appendLog(label, data, ok) {
             var line = document.createElement('div');
-            line.className = 'border-b border-slate-800/80 pb-1.5 ' + (ok ? 'text-emerald-300' : 'text-rose-300');
-            var ts = new Date().toLocaleTimeString('id-ID');
+            line.className = 'break-words whitespace-pre-wrap border-b border-slate-800/80 pb-1.5 ' + (ok ? 'text-emerald-300' : 'text-rose-300');
+            var ts = new Date().toLocaleTimeString((document.documentElement.lang || 'en').toLowerCase().indexOf('id') === 0 ? 'id-ID' : 'en-US');
             line.textContent = '[' + ts + '] ' + label + ' -> ' + (typeof data === 'string' ? data : JSON.stringify(data));
             logEl.appendChild(line);
             logEl.scrollTop = logEl.scrollHeight;

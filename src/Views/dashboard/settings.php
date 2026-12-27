@@ -212,7 +212,8 @@ $currentDigest = (string) ($user['digest_frequency'] ?? 'none');
         <p class="text-xs text-slate-400"><?= t('No activity recorded yet.') ?></p>
     <?php else: ?>
         <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs">
+            <div class="-mx-1 overflow-x-auto pb-1">
+                <table class="w-full min-w-[26rem] text-left text-xs">
                 <thead>
                     <tr class="border-b border-slate-200 text-slate-500 dark:border-slate-800">
                         <th class="py-2 pr-3"><?= t('Time (UTC)') ?></th>
@@ -232,6 +233,7 @@ $currentDigest = (string) ($user['digest_frequency'] ?? 'none');
                     <?php endforeach; ?>
                 </tbody>
             </table>
+            </div>
         </div>
     <?php endif; ?>
 </div>
@@ -439,15 +441,5 @@ $securityNotices = [
                 </form>
             </div>
         </div>
-    </div>
-
-    <div class="from-card p-4">
-        <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400"><?= t('Admin notes') ?></h2>
-        <ul class="mt-2 space-y-1.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-            <li><?= t('Email transport & SMTP are configured in') ?> <span class="font-mono">/admin/settings</span> <?= t('under the') ?> <em>Email</em> <?= t('group.') ?></li>
-            <li><?= t('When') ?> <em><?= t('email verification required') ?></em> <?= t('is on, new accounts must click the link before signing in.') ?></li>
-            <li><?= t('2FA uses standard TOTP (Google Authenticator, 1Password, Authy).') ?></li>
-            <li><?= t('Revoking sessions bumps the epoch so other devices sign out automatically.') ?></li>
-        </ul>
     </div>
 </section>

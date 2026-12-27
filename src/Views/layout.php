@@ -15,6 +15,10 @@ use From\Services\SettingsService;
 /** @var string $pageTitle */
 /** @var string $pageContent */
 
+// Area privat: jangan diindeks mesin pencari dan jangan di-cache peramban.
+header('X-Robots-Tag: noindex, nofollow');
+header('Cache-Control: no-store, max-age=0');
+
 $tenantUser = $user['tenant_user'] ?? $user;
 $billing = $user['billing'] ?? ['plan' => \From\Core\Config::plan('free'), 'subscription' => [], 'usage' => []];
 $plan = $billing['plan'];
@@ -52,6 +56,7 @@ $navItems = [
     <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
     <title><?= Security::e(Brand::title($pageTitle)) ?></title>
     <meta name="description" content="<?= Security::e(Brand::metaDescription()) ?>">
     <script>
@@ -150,18 +155,6 @@ $navItems = [
             <?php endforeach; ?>
         </nav>
 
-            <!-- Language Switcher -->
-            <div class="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium dark:border-slate-800 dark:bg-slate-900">
-                <span class="text-slate-500 dark:text-slate-400"><?= t('Language') ?></span>
-                <span class="inline-flex overflow-hidden rounded-md border border-slate-200 dark:border-slate-700">
-                    <?php foreach (I18n::SUPPORTED as $locale): ?>
-                        <a href="<?= Security::e(I18n::switchUrl($locale)) ?>"
-                           lang="<?= Security::e($locale) ?>"
-                           class="px-2 py-0.5 <?= I18n::is($locale) ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950' : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800' ?>"><?= Security::e(I18n::shortLabel($locale)) ?></a>
-                    <?php endforeach; ?>
-                </span>
-            </div>
-
             <!-- Quota Summary & Self-Exclusion Quick Toggle -->
         <div class="shrink-0 border-t border-slate-100 p-3.5 space-y-3 dark:border-slate-800/80">
             <!-- Plan & Quota Mini Progress -->
@@ -206,7 +199,7 @@ $navItems = [
     <!-- Main Workspace -->
     <div class="flex flex-1 flex-col min-w-0">
         <!-- Top Header -->
-        <header id="appHeader" class="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-slate-200 bg-white/90 px-4 backdrop-blur sm:px-6 dark:border-slate-800 dark:bg-[#0e1614]/90">
+        <header id="appHeader" class="sticky top-0 z-20 flex h-16 min-w-0 items-center justify-between gap-2 border-b border-slate-200 bg-white/90 px-3 backdrop-blur sm:gap-4 sm:px-6 dark:border-slate-800 dark:bg-[#0e1614]/90">
             <div class="flex items-center gap-3 min-w-0">
                 <button id="sidebarOpenBtn" type="button" class="rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 lg:hidden" aria-label="<?= Security::e(t('Open menu')) ?>">
                     <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
@@ -222,7 +215,7 @@ $navItems = [
                 </div>
             </div>
 
-            <div class="flex items-center gap-2 sm:gap-3">
+            <div class="flex shrink-0 items-center gap-1.5 sm:gap-3">
                 <?php if ($activeSite !== null): ?>
                     <div id="headerRealtimePill" class="hidden items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800 sm:inline-flex dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-300">
                         <span class="relative flex h-2 w-2">
@@ -242,7 +235,7 @@ $navItems = [
                 <div class="inline-flex overflow-hidden rounded-lg border border-slate-200 bg-white text-[11px] font-semibold dark:border-slate-700 dark:bg-slate-900" role="group" aria-label="<?= Security::e(t('Language')) ?>">
                     <?php foreach (I18n::SUPPORTED as $locale): ?>
                         <a href="<?= Security::e(I18n::switchUrl($locale)) ?>" lang="<?= Security::e($locale) ?>"
-                           class="px-2.5 py-1.5 <?= I18n::is($locale) ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950' : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800' ?>"><?= Security::e(I18n::shortLabel($locale)) ?></a>
+                           class="px-2 py-1.5 sm:px-2.5 <?= I18n::is($locale) ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950' : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800' ?>"><?= Security::e(I18n::shortLabel($locale)) ?></a>
                     <?php endforeach; ?>
                 </div>
 

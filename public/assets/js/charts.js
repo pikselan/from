@@ -12,8 +12,17 @@
             .replace(/"/g, '&quot;');
     }
 
+    function locale() {
+        var lang = (document.documentElement.getAttribute('lang') || 'en').toLowerCase();
+        return lang.indexOf('id') === 0 ? 'id-ID' : 'en-US';
+    }
+
     function formatNum(n) {
-        return Number(n || 0).toLocaleString('id-ID');
+        return Number(n || 0).toLocaleString(locale());
+    }
+
+    function emptyMessage(container, fallback) {
+        return (container && container.getAttribute('data-empty')) || fallback;
     }
 
     /**
@@ -24,7 +33,8 @@
     function renderTrendChart(container, series) {
         if (!container) return;
         if (!Array.isArray(series) || series.length === 0) {
-            container.innerHTML = '<div class="flex h-full items-center justify-center text-xs text-slate-400">Belum ada data kunjungan pada rentang ini.</div>';
+            container.innerHTML = '<div class="flex h-full items-center justify-center px-3 text-center text-xs text-slate-400">'
+                + esc(emptyMessage(container, 'No traffic data in this range.')) + '</div>';
             return;
         }
 
@@ -86,7 +96,7 @@
         });
 
         container.innerHTML = `
-            <svg viewBox="0 0 ${w} ${h}" class="h-full w-full overflow-visible" preserveAspectRatio="none">
+            <svg viewBox="0 0 ${w} ${h}" class="h-full w-full overflow-visible" preserveAspectRatio="xMidYMid meet">
                 <defs>
                     <linearGradient id="fromPvGrad" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="0%" stop-color="#10b981" stop-opacity="0.30"/>
@@ -112,7 +122,8 @@
         if (!container) return;
         const items = Array.isArray(checks) ? checks.slice(-30) : [];
         if (items.length === 0) {
-            container.innerHTML = '<div class="flex h-28 items-center justify-center text-xs text-slate-400">Belum ada riwayat probe uptime.</div>';
+            container.innerHTML = '<div class="flex h-28 items-center justify-center px-3 text-center text-xs text-slate-400">'
+                + esc(emptyMessage(container, 'No uptime probe history yet.')) + '</div>';
             return;
         }
         const maxLat = Math.max(200, ...items.map((c) => Number(c.latency_ms || 0)));

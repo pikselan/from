@@ -140,7 +140,8 @@ $isActive = (string) $tenant['status'] === 'active';
 
 <div class="from-card mb-4 overflow-x-auto p-4">
     <h2 class="mb-3 text-sm font-semibold text-slate-900 dark:text-white">Domains (<?= count($detail['sites']) ?>)</h2>
-    <table class="w-full text-left text-xs">
+    <div class="-mx-1 overflow-x-auto pb-1">
+        <table class="w-full text-left text-xs min-w-[26rem]">
         <thead>
         <tr class="text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500">
             <th class="py-2 pr-3">Domain</th>
@@ -187,12 +188,14 @@ $isActive = (string) $tenant['status'] === 'active';
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
 </div>
 
 <div class="grid gap-4 lg:grid-cols-2">
     <div class="from-card overflow-x-auto p-4">
         <h2 class="mb-3 text-sm font-semibold text-slate-900 dark:text-white">Latest payments</h2>
-        <table class="w-full text-left text-xs">
+        <div class="-mx-1 overflow-x-auto pb-1">
+            <table class="w-full text-left text-xs min-w-[26rem]">
             <thead>
             <tr class="text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500">
                 <th class="py-2 pr-3">Reference</th>
@@ -221,11 +224,13 @@ $isActive = (string) $tenant['status'] === 'active';
             <?php endforeach; ?>
             </tbody>
         </table>
+        </div>
     </div>
 
     <div class="from-card overflow-x-auto p-4">
         <h2 class="mb-3 text-sm font-semibold text-slate-900 dark:text-white">Latest audit</h2>
-        <table class="w-full text-left text-xs">
+        <div class="-mx-1 overflow-x-auto pb-1">
+            <table class="w-full text-left text-xs min-w-[26rem]">
             <thead>
             <tr class="text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500">
                 <th class="py-2 pr-3">Action</th>
@@ -246,5 +251,6 @@ $isActive = (string) $tenant['status'] === 'active';
             <?php endforeach; ?>
             </tbody>
         </table>
+        </div>
     </div>
 </div>

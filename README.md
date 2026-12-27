@@ -326,6 +326,32 @@ English tidak pernah kosong dan terjemahan bisa ditambah bertahap.
   `AdminService`, `SeoAuditService`, `SecurityAuditService`, `CollectorService` (JSON API),
   `SsrfGuard`, `InvoiceService`, `ExportService`, `MailService`, `PaymentGatewayService`, `Chart`.
 
+## Responsif & Keamanan Panel Admin
+
+### Tata letak di ponsel
+- Navigasi homepage memakai **drawer sidebar** (`#landingMenu`): tombol hamburger di topbar membuka panel
+  kanan berisi tautan Fitur / Privasi / Harga / Snippet demo, pemilih bahasa, tombol tema, dan CTA.
+  Badge "Privacy-First" disembunyikan di layar sempit agar topbar tidak tumpang tindih.
+- Sidebar dashboard memuat navigasi + status paket; pemilih bahasa hanya ada di topbar (tidak lagi
+  diduplikasi di sidebar).
+- Pencegahan geser horizontal: `body { overflow-x: clip }`, `min-width: 0` untuk `.from-card`,
+  `max-width: 100%` untuk `img/svg/canvas/pre/table`, `<pre>` snippet memakai `whitespace-pre-wrap break-all`,
+  dan setiap tabel data dibungkus `overflow-x-auto` (scroll di dalam kartu, bukan di halaman).
+- Kanvas grafik (`/app/reports`) memakai `responsive` + `maintainAspectRatio: false` di dalam kontainer
+  `relative h-44/48 w-full min-w-0`; di layar ≤640px ukuran font, jumlah tick, dan panjang label legenda
+  diturunkan otomatis. Grafik SVG dashboard memakai `preserveAspectRatio="xMidYMid meet"`.
+- Tombol **Cetak** hanya membuka **satu** dialog cetak (flag `printed` + tunggu `img.onload`).
+
+### Perlindungan `/admin`
+- `AdminRouter` menolak semua rute `/admin*` kecuali sesi login aktif **dan** `users.is_admin = 1`
+  (status akun harus `active`); IP juga harus lolos `security.admin_ip_allowlist`.
+- Tamu → redirect `/login?next=/admin`; pengguna non-admin → halaman **403 mandiri** tanpa navigasi admin
+  (`src/Views/admin/denied.php`).
+- Respons panel admin mengirim `X-Robots-Tag: noindex, nofollow`, `Cache-Control: no-store`,
+  `X-Frame-Options: DENY`, ditambah `<meta name="robots" content="noindex, nofollow">`.
+- `/robots.txt` (rute baru) melarang `/app`, `/admin`, `/api/`, halaman auth, dan `/share/`.
+- Tidak ada tautan atau teks rute `/admin` di antarmuka tenant (blok "Admin notes" di `/app/settings` dihapus).
+
 ## Menjalankan Pengujian Otomatis
 
 Suite pengujian utama berjalan **offline** memakai database SQLite sekali-pakai (`storage/testsuite-<pid>.db`) sehingga tidak pernah menyentuh data produksi:

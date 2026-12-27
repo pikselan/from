@@ -47,6 +47,24 @@ if ($uriPath === '/t.js') {
 }
 
 // ----------------------------------------------------------------------------
+// Route: /robots.txt (area privat tidak boleh dirayapi mesin pencari)
+// ----------------------------------------------------------------------------
+if ($uriPath === '/robots.txt') {
+    header('Content-Type: text/plain; charset=utf-8');
+    header('Cache-Control: public, max-age=3600');
+    echo "User-agent: *\n"
+        . "Allow: /$\n"
+        . "Disallow: /app\n"
+        . "Disallow: /admin\n"
+        . "Disallow: /api/\n"
+        . "Disallow: /login\n"
+        . "Disallow: /register\n"
+        . "Disallow: /reset-password\n"
+        . "Disallow: /share/\n";
+    exit;
+}
+
+// ----------------------------------------------------------------------------
 // Route: /healthz (health check tanpa autentikasi, dipakai monitoring eksternal)
 // ----------------------------------------------------------------------------
 if ($uriPath === '/healthz' || $routeParam === 'healthz') {

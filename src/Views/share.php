@@ -99,7 +99,7 @@ $renderSimpleList = static function (array $items, string $emptyText): void {
 
         <div class="from-card p-5">
             <h2 class="text-sm font-semibold mb-4"><?= t('Traffic trend') ?> (<?= Security::e((string) $analytics['range']['from']) ?> → <?= Security::e((string) $analytics['range']['to']) ?>)</h2>
-            <div id="shareTrendChart" class="w-full min-h-[200px]"></div>
+            <div id="shareTrendChart" class="w-full min-w-0 min-h-[200px]" data-empty="<?= Security::e(t('No traffic data in this range.')) ?>"></div>
         </div>
 
         <div class="grid gap-5 md:grid-cols-2">

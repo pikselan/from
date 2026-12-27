@@ -51,7 +51,7 @@ final class PaymentGatewayService
     public static function createSnapTransaction(array $order): array
     {
         if (!self::isAutomatic()) {
-            return ['ok' => false, 'error' => I18n::t('Automatic gateway is not active yet (fill in provider + server key in /admin/settings).')];
+            return ['ok' => false, 'error' => I18n::t('Automatic gateway is not active yet (the payment provider and server key are not configured).')];
         }
         $orderId = (string) ($order['order_id'] ?? '');
         $gross = (int) ($order['gross_amount'] ?? 0);

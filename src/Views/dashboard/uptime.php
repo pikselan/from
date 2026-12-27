@@ -73,7 +73,7 @@ $statusBadge = match ($curStatus) {
     <!-- Latency Chart -->
     <div class="from-card p-5 lg:col-span-2">
         <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-3"><?= t('Response latency history (ms)') ?></h3>
-        <div id="latencyChart" class="w-full min-h-[180px]"></div>
+        <div id="latencyChart" class="w-full min-w-0 min-h-[180px]" data-empty="<?= Security::e(t('No uptime probe history yet.')) ?>"></div>
     </div>
 
     <!-- Probe Config -->
@@ -108,7 +108,8 @@ $statusBadge = match ($curStatus) {
         <p class="mt-1 text-xs text-slate-400"><?= t('No downtime incidents recorded in the last 30 days.') ?></p>
     <?php else: ?>
         <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs">
+            <div class="-mx-1 overflow-x-auto pb-1">
+                <table class="w-full min-w-[26rem] text-left text-xs">
                 <thead>
                     <tr class="border-b border-slate-200 text-slate-500 dark:border-slate-800">
                         <th class="py-2 pr-3"><?= t('Started (UTC)') ?></th>
@@ -134,6 +135,7 @@ $statusBadge = match ($curStatus) {
                     <?php endforeach; ?>
                 </tbody>
             </table>
+            </div>
         </div>
     <?php endif; ?>
 </div>

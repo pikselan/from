@@ -51,7 +51,8 @@ use From\Core\Security;
                 Queued: <?= (int) $mailStats['queued'] ?> · failed: <?= (int) $mailStats['failed'] ?> · sent in 24h: <?= (int) $mailStats['sent_24h'] ?>
             </p>
             <div class="mt-3 overflow-x-auto">
-                <table class="w-full text-left text-xs">
+                <div class="-mx-1 overflow-x-auto pb-1">
+                    <table class="w-full text-left text-xs min-w-[26rem]">
                     <thead class="text-[10px] uppercase tracking-wider text-slate-400">
                         <tr><th class="py-1.5 pr-3">Module</th><th class="py-1.5 pr-3">Last</th><th class="py-1.5">Status</th></tr>
                     </thead>
@@ -68,6 +69,7 @@ use From\Core\Security;
                         <?php endforeach; ?>
                     </tbody>
                 </table>
+                </div>
             </div>
             <p class="mt-2 text-[11px] text-slate-400">
                 Jalankan: <code>php cron/run.php --module=mail</code> · <code>--module=alerts</code> · <code>--module=ops</code>

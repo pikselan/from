@@ -22,27 +22,25 @@ final class AdminRouter
 
     public static function handle(string $uriPath, string $method): void
     {
+        // Panel admin tidak boleh diindeks, di-cache, atau di-embed.
+        header('X-Robots-Tag: noindex, nofollow');
+        header('Cache-Control: no-store, max-age=0');
+        header('X-Frame-Options: DENY');
+
         $user = AuthService::currentUser();
         if ($user === null) {
             header('Location: /login?next=' . rawurlencode($uriPath));
             exit;
         }
         if (!SettingsService::adminIpAllowed(Security::clientIp())) {
-            self::renderPage('admin/error.php', [
-                'user' => $user,
-                'activeNav' => '',
-                'pageTitle' => 'IP Tidak Diizinkan',
-                'message' => 'Alamat IP ' . Security::maskIp(Security::clientIp()) . ' tidak ada di allowlist panel admin. '
-                    . 'Perbarui lewat scripts/make_admin.php atau setting security.admin_ip_allowlist.',
-            ], 403);
+            self::renderDenied($user, 403, \t('IP not allowed'), \t(
+                'The IP address :ip is not on the admin panel allowlist.',
+                ['ip' => Security::maskIp(Security::clientIp())]
+            ));
             return;
         }
         if (!AuthService::isAdmin($user)) {
-            self::renderPage('admin/forbidden.php', [
-                'user' => $user,
-                'activeNav' => '',
-                'pageTitle' => 'Akses Ditolak',
-            ], 403);
+            self::renderDenied($user, 403, \t('Access denied'), \t('This account does not have superadmin rights.'));
             return;
         }
 
@@ -311,6 +309,22 @@ final class AdminRouter
     /**
      * @param array<string, mixed> $vars
      */
+    /**
+     * Halaman 403 mandiri (tanpa layout & navigasi admin).
+     *
+     * @param array<string, mixed> $user
+     */
+    private static function renderDenied(array $user, int $status, string $pageTitle, string $message): void
+    {
+        http_response_code($status);
+        header('Content-Type: text/html; charset=utf-8');
+        $csrfToken = Security::csrfToken();
+        $appUrl = rtrim((string) \From\Core\Config::get('app.url', ''), '/');
+        extract(compact('user', 'pageTitle', 'message', 'csrfToken', 'appUrl'), EXTR_SKIP);
+        require dirname(__DIR__) . '/Views/admin/denied.php';
+        exit;
+    }
+
     private static function renderPage(string $template, array $vars, int $status = 200): void
     {
         http_response_code($status);

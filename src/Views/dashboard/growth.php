@@ -182,7 +182,8 @@ $errors = [
         </form>
 
         <div class="mt-3 overflow-x-auto">
-            <table class="w-full text-left text-xs">
+            <div class="-mx-1 overflow-x-auto pb-1">
+                <table class="w-full min-w-[26rem] text-left text-xs">
                 <thead class="text-[10px] uppercase tracking-wider text-slate-400">
                     <tr>
                         <th class="py-1.5 pr-3"><?= t('Domain') ?></th>
@@ -218,6 +219,7 @@ $errors = [
                     <?php endforeach; ?>
                 </tbody>
             </table>
+            </div>
         </div>
     </section>
 </div>
