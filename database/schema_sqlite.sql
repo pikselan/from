@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS users (
     totp_secret TEXT,
     totp_enabled INTEGER NOT NULL DEFAULT 0,
     session_epoch INTEGER NOT NULL DEFAULT 0,
+    trial_used_at TEXT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );

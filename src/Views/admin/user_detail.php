@@ -43,7 +43,7 @@ $isActive = (string) $tenant['status'] === 'active';
         <span class="from-badge capitalize <?= $isActive ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300' : 'bg-rose-100 text-rose-800 dark:bg-rose-900/50 dark:text-rose-300' ?>">
             <?= Security::e((string) $tenant['status']) ?>
         </span>
-        <span class="from-badge capitalize bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"><?= Security::e((string) $tenant['plan_code']) ?></span>
+        <span class="from-badge capitalize bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"><?= $isAdminAccount ? 'unlimited' : Security::e((string) $tenant['plan_code']) ?></span>
         <?php if ($isAdminAccount): ?>
             <span class="from-badge bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-300">superadmin</span>
         <?php endif; ?>
@@ -53,9 +53,13 @@ $isActive = (string) $tenant['status'] === 'active';
 <div class="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
     <div class="from-card p-4">
         <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Subscription</div>
-        <div class="mt-1 text-base font-bold capitalize text-slate-900 dark:text-white"><?= Security::e((string) $sub['plan_code']) ?></div>
+        <div class="mt-1 text-base font-bold capitalize text-slate-900 dark:text-white"><?= $isAdminAccount ? 'Unlimited' : Security::e((string) $sub['plan_code']) ?></div>
         <div class="text-[11px] text-slate-500 dark:text-slate-400">
-            <?= Security::e((string) $sub['status']) ?> · ends <?= Security::e((string) ($sub['current_period_end'] ?? '—')) ?>
+            <?php if ($isAdminAccount): ?>
+                superadmin · never billed, no limits
+            <?php else: ?>
+                <?= Security::e((string) $sub['status']) ?> · ends <?= Security::e((string) ($sub['current_period_end'] ?? '—')) ?>
+            <?php endif; ?>
         </div>
     </div>
     <div class="from-card p-4">
@@ -109,6 +113,12 @@ $isActive = (string) $tenant['status'] === 'active';
 
     <div class="from-card p-4">
         <h2 class="mb-2 text-sm font-semibold text-slate-900 dark:text-white">Subscription plan</h2>
+        <?php if ($isAdminAccount): ?>
+            <p class="mb-3 text-[11px] text-slate-500 dark:text-slate-400">
+                Akun superadmin selalu memakai paket internal <strong>unlimited</strong> (lebih tinggi dari Premium)
+                dan tidak pernah menerima tagihan bulanan. Cabut hak superadmin dulu untuk mengatur paketnya.
+            </p>
+        <?php else: ?>
         <p class="mb-3 text-[11px] text-slate-500 dark:text-slate-400">
             Perubahan manual dipakai setelah verifikasi transfer/QRIS.
         </p>
@@ -121,6 +131,7 @@ $isActive = (string) $tenant['status'] === 'active';
             </select>
             <button type="submit" class="from-btn-primary py-1.5 text-xs">Save</button>
         </form>
+        <?php endif; ?>
     </div>
 
     <div class="from-card p-4">

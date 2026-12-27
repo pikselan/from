@@ -234,9 +234,14 @@ final class AdminService
         if (!in_array($plan, self::PLANS, true)) {
             return ['ok' => false, 'error' => I18n::t('Unknown plan.')];
         }
-        $target = Database::fetchOne('SELECT id, email, plan_code FROM users WHERE id = ?', [$userId]);
+        $target = Database::fetchOne('SELECT id, email, plan_code, is_admin FROM users WHERE id = ?', [$userId]);
         if ($target === null) {
             return ['ok' => false, 'error' => I18n::t('Account not found.')];
+        }
+        // Superadmin selalu unlimited dan bebas tagihan: paketnya tidak boleh diubah
+        // lewat konsol, supaya tidak pernah ada invoice bulanan untuk akun internal.
+        if ((int) ($target['is_admin'] ?? 0) === 1) {
+            return ['ok' => false, 'error' => I18n::t('Superadmin accounts always use the unlimited plan and are never billed.')];
         }
         if ((string) $target['plan_code'] === $plan) {
             return ['ok' => true];
@@ -377,9 +382,13 @@ final class AdminService
     public static function createPayment(int $adminId, array $data): array
     {
         $email = strtolower(trim((string) ($data['user_email'] ?? '')));
-        $user = $email !== '' ? Database::fetchOne('SELECT id, email, plan_code FROM users WHERE email = ?', [$email]) : null;
+        $user = $email !== '' ? Database::fetchOne('SELECT id, email, plan_code, is_admin FROM users WHERE email = ?', [$email]) : null;
         if ($user === null) {
             return ['ok' => false, 'error' => I18n::t('Tenant email not found.')];
+        }
+        // Akun superadmin tidak pernah ditagih: tolak pembuatan invoice/tagihan.
+        if ((int) ($user['is_admin'] ?? 0) === 1) {
+            return ['ok' => false, 'error' => I18n::t('Superadmin accounts always use the unlimited plan and are never billed.')];
         }
         $plan = strtolower(trim((string) ($data['plan_code'] ?? '')));
         if (!in_array($plan, self::PLANS, true)) {
@@ -466,6 +475,9 @@ final class AdminService
 
         $userId = (int) ($payment['user_id'] ?? 0);
         $planCode = (string) $payment['plan_code'];
+        if ($userId > 0 && SubscriptionService::isAdminUser($userId)) {
+            return ['ok' => false, 'error' => I18n::t('Superadmin accounts always use the unlimited plan and are never billed.')];
+        }
         if ($status === 'paid' && $userId > 0 && $planCode !== 'free'
             && (string) SettingsService::get('payment.auto_activate_on_paid', '1') === '1') {
             SubscriptionService::changePlan($userId, $planCode, 'active');

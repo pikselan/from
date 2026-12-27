@@ -190,7 +190,19 @@ $tzList = [
                     <!-- Tracking Snippet Box -->
                     <div class="min-w-0 rounded-xl border border-slate-200 bg-slate-900 p-3 text-slate-100 sm:p-3.5 dark:border-slate-800">
                         <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-                            <span class="text-[11px] font-semibold uppercase tracking-wider text-emerald-400"><?= t('Snippet in <head> (< 2 KB)') ?></span>
+                            <?php
+                            $trackerFile = dirname(__DIR__, 3) . '/public/t.js';
+                            $trackerBytes = is_file($trackerFile) ? (int) filesize($trackerFile) : 0;
+                            $trackerGzip = 0;
+                            if ($trackerBytes > 0 && function_exists('gzencode')) {
+                                $trackerGzip = strlen((string) gzencode((string) file_get_contents($trackerFile), 9));
+                            }
+                            $trackerLabel = $trackerBytes > 0 ? number_format($trackerBytes / 1024, 1, ',', '.') . ' KB' : '~3 KB';
+                            if ($trackerGzip > 0) {
+                                $trackerLabel .= ' · ≈' . number_format($trackerGzip / 1024, 1, ',', '.') . ' KB gzip';
+                            }
+                            ?>
+                            <span class="text-[11px] font-semibold uppercase tracking-wider text-emerald-400"><?= t('Snippet in <head> (:size)', ['size' => $trackerLabel]) ?></span>
                             <div class="flex items-center gap-2">
                                 <a href="/demo?site_id=<?= (int) $site['id'] ?>" target="_blank" class="text-[11px] font-medium text-sky-300 hover:underline"><?= t('Test tracking') ?> &rarr;</a>
                                 <button type="button" class="copy-snippet-btn rounded-md bg-emerald-500/20 px-2.5 py-1 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/30" data-snippet="<?= Security::e($snippetInfo['snippet']) ?>">

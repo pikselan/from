@@ -140,6 +140,12 @@ $config = [
         'alert_cooldown_minutes' => 30,
         'ssl_expiry_warn_days' => 14,
     ],
+    'billing' => [
+        // Panjang uji coba paket berbayar (sekali per akun). 1–30 hari.
+        'trial_days' => max(1, min(30, (int) $env('BILLING_TRIAL_DAYS', '14'))),
+        // Paket internal yang tidak pernah dijual & tidak muncul di halaman billing.
+        'internal_plans' => ['unlimited'],
+    ],
     'plans' => [
         'free' => [
             'code' => 'free',
@@ -230,6 +236,45 @@ $config = [
             'webhook_alerts' => true,
             'ssl_expiry_alert' => true,
             'audit_interval_hours' => 24,
+        ],
+        // Paket internal untuk superadmin: tanpa tagihan bulanan dan tanpa batas
+        // resource (lebih tinggi dari Premium). Tidak pernah dijual ke tenant dan
+        // tidak dirender di halaman billing — lihat SubscriptionService::publicPlans().
+        'unlimited' => [
+            'code' => 'unlimited',
+            'name' => 'Unlimited',
+            'tagline' => 'Superadmin — no monthly billing, no resource limits.',
+            'unlimited' => true,
+            'internal' => true,
+            'price_idr' => 0,
+            'max_domains' => 100000,
+            'monthly_pageviews' => 1000000000,
+            'retention_days' => 3650, // 10 tahun
+            'raw_retention_days' => 365, // 1 tahun data mentah
+            'core_metrics' => true,
+            'realtime' => true,
+            'dimensions' => [
+                'page', 'country', 'city', 'device', '404_path', 'referrer', 'os', 'browser',
+                'utm_source', 'utm_medium', 'utm_campaign', 'event',
+            ],
+            'advanced_dims' => true,
+            'export_csv' => true,
+            'export_xlsx' => true,
+            'max_share_links' => 1000,
+            'share_watermark' => true,
+            'api_key' => true,
+            'team_members' => true,
+            'max_team_members' => 100,
+            'custom_cname' => true,
+            'custom_events' => true,
+            'digest_options' => ['none', 'daily', 'weekly'],
+            'seo_auto_schedule' => 'frequent',
+            'security_manual_per_day' => 1000,
+            'uptime_auto' => true,
+            'uptime_alerts' => true,
+            'webhook_alerts' => true,
+            'ssl_expiry_alert' => true,
+            'audit_interval_hours' => 1,
         ],
     ],
 ];

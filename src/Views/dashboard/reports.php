@@ -182,14 +182,14 @@ $topDevice = $report['devices'][0] ?? null;
             <?= Security::e((string) $summary['first_seen']) ?> → <?= Security::e((string) $summary['last_seen']) ?> UTC
         </p>
     </div>
-    <div id="reportToolbar" class="flex w-full flex-wrap items-end gap-2 sm:w-auto">
-        <form method="get" action="/app/reports" class="flex w-full min-w-0 flex-wrap items-end gap-2 sm:w-auto sm:flex-nowrap">
-            <select name="month" class="from-input min-w-0 flex-1 py-1.5 text-xs sm:flex-none" aria-label="<?= Security::e(t('Month')) ?>">
+    <div id="reportToolbar" class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+        <form method="get" action="/app/reports" class="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">
+            <select name="month" class="from-input h-9 min-w-0 flex-1 py-1.5 text-xs sm:w-auto sm:flex-none" aria-label="<?= Security::e(t('Month')) ?>">
                 <?php for ($m = 1; $m <= 12; $m++): ?>
                     <option value="<?= $m ?>" <?= (int) $period['month'] === $m ? 'selected' : '' ?>><?= Security::e(ReportService::monthLabel($m)) ?></option>
                 <?php endfor; ?>
             </select>
-            <select name="year" class="from-input min-w-0 flex-1 py-1.5 text-xs sm:flex-none" aria-label="<?= Security::e(t('Year')) ?>">
+            <select name="year" class="from-input h-9 min-w-0 flex-1 py-1.5 text-xs sm:w-auto sm:flex-none" aria-label="<?= Security::e(t('Year')) ?>">
                 <?php foreach ($reportYears as $year): ?>
                     <option value="<?= (int) $year ?>" <?= (int) $period['year'] === (int) $year ? 'selected' : '' ?>><?= (int) $year ?></option>
                 <?php endforeach; ?>
@@ -197,10 +197,10 @@ $topDevice = $report['devices'][0] ?? null;
                     <option value="<?= (int) $period['year'] ?>" selected><?= (int) $period['year'] ?></option>
                 <?php endif; ?>
             </select>
-            <button type="submit" class="from-btn-primary py-1.5 text-xs"><?= t('Show') ?></button>
+            <button type="submit" class="from-btn-primary h-9 shrink-0 whitespace-nowrap py-1.5 text-xs"><?= t('Show') ?></button>
         </form>
-        <button type="button" id="exportJpgBtn" class="from-btn-primary flex-1 py-1.5 text-xs sm:flex-none"><?= t('Download JPG (A4 portrait)') ?></button>
-        <button type="button" id="printBtn" class="from-btn-secondary flex-1 py-1.5 text-xs sm:flex-none"><?= t('Print') ?></button>
+        <button type="button" id="exportJpgBtn" class="from-btn-primary h-9 flex-1 shrink-0 whitespace-nowrap py-1.5 text-xs sm:flex-none"><?= t('Download JPG (A4 portrait)') ?></button>
+        <button type="button" id="printBtn" class="from-btn-secondary h-9 flex-1 shrink-0 whitespace-nowrap py-1.5 text-xs sm:flex-none"><?= t('Print') ?></button>
     </div>
 </div>
 

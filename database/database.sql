@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS `users` (
     `totp_secret` VARCHAR(191) NULL,
     `totp_enabled` TINYINT(1) NOT NULL DEFAULT 0,
     `session_epoch` INT NOT NULL DEFAULT 0,
+    `trial_used_at` DATETIME NULL COMMENT 'Set when the account started its one-time paid-plan trial',
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),

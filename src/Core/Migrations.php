@@ -18,7 +18,7 @@ use PDO;
  */
 final class Migrations
 {
-    public const VERSION = 4;
+    public const VERSION = 5;
 
     private const MARKER = '/cache/schema-version.txt';
 
@@ -68,12 +68,15 @@ final class Migrations
             }
         }
 
-        // 5. users: verifikasi email, TOTP 2FA, dan epoch sesi (cabut semua perangkat)
+        // 5. users: verifikasi email, TOTP 2FA, epoch sesi (cabut semua perangkat),
+        //    dan penanda uji coba sekali pakai (trial_used_at).
         $userColumns = [
             'email_verified_at' => $driver === 'mysql' ? 'DATETIME NULL' : 'TEXT NULL',
             'totp_secret' => 'VARCHAR(191) NULL',
             'totp_enabled' => 'TINYINT(1) NOT NULL DEFAULT 0',
             'session_epoch' => 'INTEGER NOT NULL DEFAULT 0',
+            // VERSION 5: satu kali uji coba paket berbayar per akun.
+            'trial_used_at' => $driver === 'mysql' ? 'DATETIME NULL' : 'TEXT NULL',
         ];
         $existingUserColumns = self::columns($pdo, $driver, 'users');
         foreach ($userColumns as $column => $definition) {

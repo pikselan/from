@@ -208,7 +208,14 @@ if ($uriPath === '/register' || $routeParam === 'register') {
         }
     }
 
-    $renderView('auth/register.php', ['error' => $error, 'name' => $name, 'email' => $email, 'plan' => $plan]);
+    $renderView('auth/register.php', [
+        'error' => $error,
+        'name' => $name,
+        'email' => $email,
+        'plan' => $plan,
+        'trialEnabled' => (string) \From\Services\SettingsService::get('billing.trial_enabled', '1') === '1',
+        'trialDays' => \From\Services\SubscriptionService::trialDays(),
+    ]);
     exit;
 }
 
@@ -601,6 +608,11 @@ if ($uriPath === '/app' || str_starts_with($uriPath, '/app/') || $routeParam ===
                     $cycleEnd
                 ),
                 'gatewayAutomatic' => \From\Services\PaymentGatewayService::isAutomatic(),
+                'selfServiceUpgrade' => \From\Services\SubscriptionService::selfServiceUpgradeAllowed(),
+                'trialAvailable' => \From\Services\SubscriptionService::trialAvailable((int) $user['id']),
+                'trialDays' => \From\Services\SubscriptionService::trialDays(),
+                'trialUsedAt' => \From\Services\SubscriptionService::trialUsedAt((int) $user['id']),
+                'paymentEnabled' => \From\Services\SettingsService::paymentEnabled(),
             ]);
             break;
 

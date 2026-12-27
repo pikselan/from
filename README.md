@@ -2,7 +2,7 @@
 
 > **From raw data to clear reports.** — *From A to B.*
 
-**From — Web Analytics & Monitoring** adalah aplikasi web SaaS multi-tenant *privacy-first web analytics* berbasis tracking snippet ringan (`t.js`, `< 2 KB`) di `<head>` yang menyatukan analitik pengunjung, **SEO Diagnostic Lite**, **Security Header & TLS Hygiene Check**, serta **Uptime & Latency Monitor** dalam satu platform PHP native (PHP 8.1+) + MariaDB 10.11 / MySQL 8 + Tailwind CSS.
+**From — Web Analytics & Monitoring** adalah aplikasi web SaaS multi-tenant *privacy-first web analytics* berbasis tracking snippet ringan (`t.js`, ±2,9 KB / ≈1,4 KB gzip) di `<head>` yang menyatukan analitik pengunjung, **SEO Diagnostic Lite**, **Security Header & TLS Hygiene Check**, serta **Uptime & Latency Monitor** dalam satu platform PHP native (PHP 8.1+) + MariaDB 10.11 / MySQL 8 + Tailwind CSS.
 
 ---
 
@@ -30,7 +30,7 @@ Seluruh teks brand bersumber dari satu tempat: **`src/Core/Brand.php`**.
 
 **Microcopy** (`Brand::MICROCOPY`): empty state *From zero to insight — add your first domain to start monitoring.* · kondisi sehat *Everything looks healthy. From checks to peace of mind.* · ekspor *From daily logs to ready-to-share reports.*
 
-**Tagline paket** (`config/config.php`): Free *Start From the essentials.* · Starter *Grow From data to decisions.* · Premium *Scale From monitoring to full visibility.*
+**Tagline paket** (`config/config.php`): Free *Start From the essentials.* · Starter *Grow From data to decisions.* · Premium *Scale From monitoring to full visibility.* · Unlimited *(internal, superadmin — no monthly billing, no resource limits; tidak dijual dan tidak tampil di halaman billing).*
 
 Judul tab memakai format `{Halaman} · From — Web Analytics & Monitoring` lewat `Brand::title()`. Admin dapat menimpa nama, tagline, dan meta description di **`/admin/settings` → grup Branding** (`branding.app_name`, `branding.tagline`, `branding.meta_description`).
 
@@ -39,7 +39,7 @@ Judul tab memakai format `{Halaman} · From — Web Analytics & Monitoring` lewa
 
 ## Fitur Utama
 
-1. **Tracking Snippet (`t.js`, `< 2 KB`) & Kualitas Data**
+1. **Tracking Snippet (`t.js`, ±2,9 KB / ≈1,4 KB gzip) & Kualitas Data**
    - Embed sekali di `<head>`: `<script defer data-site-id="SITE_KEY" src="https://domain-from/t.js"></script>`.
    - Mencatat `pageview`, *active heartbeat* (tiap 25 detik hanya saat tab aktif), custom events (Premium), dan flush `pagehide`/`visibilitychange` via `navigator.sendBeacon`.
    - Bot filtering (client & server), normalisasi URL (*trailing slash*, *lowercase path*, pembersihan query non-`utm_*`), dan **Self-Exclusion toggle** (`localStorage` + cookie `from_ignore=1`).
@@ -66,6 +66,10 @@ Judul tab memakai format `{Halaman} · From — Web Analytics & Monitoring` lewa
    - **Anti-Boncos & Grace Period (Invariant #5):** Saat kuota bulanan mencapai 100%, sistem memberikan *grace period* 3 hari (dengan notifikasi dashboard) sebelum mem-pause pencatatan baru (`429`).
    - **Downgrade Rule (Invariant #6):** Penurunan paket otomatis mengunci/nonaktifkan domain berlebih secara deterministik dan menyediakan alur interaktif pemilihan domain aktif/arsip di dashboard.
    - **Siklus Billing:** Status `trial`, `active`, `past_due`, `expired`, verifikasi pembayaran manual (`payment_logs`), serta webhook gateway idempoten (`POST /api/billing-webhook.php`).
+   - **Aktivasi paket bergerbang (`SubscriptionService::requestPlanChange`):** tombol paket di `/app/billing` tidak pernah lagi mengaktifkan paket berbayar secara langsung. Turun paket (termasuk ke Free) berlaku seketika; naik paket/perpanjangan hanya aktif lewat `payment_logs` yang **diverifikasi admin** atau **webhook gateway**. Status langganan tidak pernah dibaca dari klien, dan tenant tidak lagi punya aksi `verify_payment` (hanya admin di `/admin/payments`).
+   - **Uji coba sekali pakai:** setiap akun punya tepat satu trial paket berbayar (`users.trial_used_at`, durasi `BILLING_TRIAL_DAYS`, default 14 hari, maks 30). Masa trial tidak bisa dipakai untuk "pindah" ke paket berbayar lain secara gratis — pindah paket saat trial tetap butuh pembayaran, sedangkan batal ke Free tetap instan.
+   - **Saklar operator:** grup konfigurasi **Billing & plans** di `/admin/settings` menyediakan `billing.self_service_upgrade` (default **off**) untuk demo/instalasi internal yang memang ingin peralihan paket instan, dan `billing.trial_enabled` untuk mematikan uji coba gratis.
+   - **Paket internal `unlimited` (superadmin):** akun dengan `users.is_admin = 1` selalu memakai paket internal `unlimited` — **tanpa tagihan bulanan** (tanpa invoice, pengingat pembayaran, uji coba, atau kedaluwarsa) dan **tanpa batas resource**: 100.000 domain, 1 M pageview/bulan, retensi data 10 tahun (data mentah 1 tahun), semua dimensi, ekspor CSV/`.xlsx`, API key, anggota tim, share link, webhook alert, serta audit SEO/keamanan & uptime. Paket ini tidak pernah dijual: `SubscriptionService::publicPlans()` menyembunyikannya dari `/app/billing` dan `GET /api/billing.php`, dan seluruh aksi billing (`change_plan`, `submit_manual_payment`, webhook gateway, konsol admin) menolak akun superadmin dengan pesan yang jelas. Hak superadmin bisa dicabut kapan saja; paket tersimpan tenant tidak diubah sehingga akun kembali ke paket aslinya.
    - **Konfigurasi pembayaran lewat antarmuka:** rekening bank, nama pemilik, QRIS, instruksi transfer, merchant ID, API key gateway & webhook secret (terenkripsi), serta saklar `payment.enabled` dan `payment.auto_activate_on_paid`. Admin dapat mencatat pembayaran manual, menandai lunas (otomatis mengaktifkan paket), pending, atau gagal.
 
 5. **Panel Superadmin (`/admin`) — Back-Office Operator**
@@ -83,7 +87,7 @@ Judul tab memakai format `{Halaman} · From — Web Analytics & Monitoring` lewa
 from/
 ├── public/                 # Satu-satunya DocumentRoot publik (web-accessible)
 │   ├── index.php           # Front controller & routing web
-│   ├── t.js                # Tracking snippet ringan (< 2 KB)
+│   ├── t.js                # Tracking snippet ringan (±2,9 KB, ≈1,4 KB gzip)
 │   ├── api/                # REST / AJAX endpoints (collect, stats, audits, uptime, billing, export, dll.)
 │   └── assets/             # CSS (Tailwind lokal light/dark) & JS (vanilla AJAX + SVG chart); favicon.svg/.ico/.png di root public/
 ├── src/                    # Kode inti PHP 8.1+ (di luar public/, strict_types=1)
@@ -173,6 +177,47 @@ from/
 
 ---
 
+## Upgrade Instalasi Lama (Migrasi Bertahap)
+
+`database/database.sql` **bukan** skrip upgrade: seluruh 28 tabel memakai `CREATE TABLE IF NOT EXISTS`, tidak ada
+`ALTER TABLE`, dan tidak ada `INSERT`. Jadi mengimpor ulang berkas itu ke database yang **sudah** berisi tabel akan
+berakhir "sukses" tanpa error, tetapi **tidak menambahkan kolom baru** (mis. `users.trial_used_at` pada Fase 13) —
+tabel yang sudah ada dilewati begitu saja.
+
+**Jalur yang benar untuk instalasi lama:**
+
+1. **Otomatis (disarankan).** Setelah kode baru di-deploy, request pertama menjalankan
+   `src/Core/Migrations.php` (`VERSION` dinaikkan setiap ada perubahan skema) dan menulis penanda
+   `storage/cache/schema-version.txt` (`5:mysql` / `5:sqlite`). Syarat: user database punya hak `ALTER`,
+   dan `storage/cache/` writable oleh proses PHP. Perubahan yang diterapkan tercatat di `storage/logs/db.log`
+   (`Applied incremental migrations`). Bila migrasi gagal, penanda **tidak** ditulis sehingga dicoba lagi pada
+   request berikutnya (muncul peringatan `Incremental migration skipped` di log).
+2. **Manual via phpMyAdmin** (bila hak `ALTER` dibatasi atau ingin kontrol penuh): pilih database aplikasi →
+   tab **SQL** → tempel isi `database/upgrade_fase13.sql` (atau perintahnya langsung):
+   ```sql
+   ALTER TABLE `users`
+       ADD COLUMN `trial_used_at` DATETIME NULL
+       COMMENT 'Set when the account started its one-time paid-plan trial'
+       AFTER `session_epoch`;
+   ```
+   Error **#1060 (Duplicate column name)** berarti kolom sudah ada — aman, tidak ada yang perlu dilakukan.
+3. **Verifikasi** setelah salah satu langkah di atas:
+   ```sql
+   SHOW COLUMNS FROM `users` LIKE 'trial_used_at';
+   ```
+   ```bash
+   php scripts/check_schema.php     # paritas skema + kolom pada database aktif -> harus "BERSIH"
+   cat storage/cache/schema-version.txt   # harus versi terbaru, saat ini 5:mysql / 5:sqlite
+   ```
+
+**Catatan data:** tidak ada tabel baru dan tidak ada backfill. Tenant lama yang sudah berbayar tetap memiliki jatah
+**satu** uji coba gratis (`trial_used_at` masih `NULL`); bila itu tidak diinginkan, jalankan blok `UPDATE` opsional
+yang dikomentari di akhir `database/upgrade_fase13.sql`. Konfigurasi baru (`billing.self_service_upgrade`,
+`billing.trial_enabled`) tidak butuh migrasi karena nilai default berasal dari `SettingsService::SCHEMA` —
+baris `app_settings` hanya dibuat saat operator menyimpannya di `/admin/settings`.
+
+---
+
 ## Menjalankan Mode Lokal / Preview Cepat (SQLite Otomatis)
 
 Jika `DB_DRIVER=sqlite`, skema `database/schema_sqlite.sql` otomatis diinisialisasi pada permintaan pertama. Untuk mengisi data demo lengkap (akun demo, domain contoh, analitik, audit SEO/Security, uptime, billing):
@@ -234,13 +279,14 @@ php scripts/make_admin.php owner@domain.com --revoke # cabut hak superadmin
 | `/admin/sites` | Daftar domain lintas tenant + pencarian, filter aktif/terkunci, kunci & buka kunci |
 | `/admin/payments` | Riwayat transaksi, total lunas, nominal menunggu verifikasi |
 | `/admin/audit` | Audit log global dengan pencarian aksi/email (IP dimasking) |
-| `/admin/settings` | Konfigurasi aplikasi: branding, pembayaran, analitik, notifikasi, keamanan (allowlist IP) |
+| `/admin/settings` | Konfigurasi aplikasi: branding, pembayaran, billing & paket, analitik, notifikasi, keamanan (allowlist IP) |
 
 **Efek samping yang dijamin**
 
 - **Tangguhkan akun** → login ditolak, sesi aktif berikutnya gugur, seluruh API key read-only dicabut, dan jejak `admin.user_status_changed` tercatat.
 - **Kunci domain** → collector membalas `403 SITE_LOCKED`, cron uptime & audit melewati domain tersebut, dashboard menandainya `[Terkunci]`.
-- **Ubah paket** → `users.plan_code` dan `subscriptions` berubah bersamaan lewat `SubscriptionService::changePlan()` (aturan downgrade/arsip domain tetap berlaku).
+- **Ubah paket** → `users.plan_code` dan `subscriptions` berubah bersamaan lewat `SubscriptionService::changePlan()` (aturan downgrade/arsip domain tetap berlaku). Ini satu-satunya jalur aktivasi selain verifikasi pembayaran/webhook. Akun **superadmin ditolak**: paketnya selalu `unlimited` dan tidak pernah ditagih.
+- **Verifikasi pembayaran** → menandai `payment_logs.status = paid` lalu mengaktifkan paket bila `payment.auto_activate_on_paid` aktif (audit `admin.payment_status_changed`).
 - **Beri/cabut superadmin** → flag `is_admin` berubah + audit `admin.granted` / `admin.revoked`.
 
 **Konfigurasi aplikasi (`/admin/settings`)**
@@ -266,7 +312,7 @@ pada instalasi lama lewat `src/Core/Migrations.php` (penanda versi di `storage/c
 | Aksi | Endpoint / tombol | Hasil |
 | --- | --- | --- |
 | Ganti periode | `GET /app/reports?year=YYYY&month=M` | Semua blok dihitung ulang untuk bulan tersebut (UTC) |
-| **Unduh JPG** | tombol di toolbar | Satu lembar A4 landscape dirender dari `/app/reports/export`, dirasterisasi di browser menjadi JPEG 2× (siap dicetak/dikirim) |
+| **Unduh JPG** | tombol di toolbar | Satu lembar A4 **portrait** dirender dari `/app/reports/export`, dirasterisasi di browser menjadi JPEG 2× (siap dicetak/dikirim) |
 | Unduh SVG | `GET /app/reports/export?year&month&format=svg&dl=1` | Vektor asli (bisa diedit di Inkscape/Illustrator) |
 | Cetak | tombol *Cetak* | `window.print()` + `@media print`: sidebar, header, dan toolbar disembunyikan, grid menjadi 3 kolom, `@page A4 portrait` |
 
@@ -356,12 +402,22 @@ English tidak pernah kosong dan terjemahan bisa ditambah bertahap.
 
 ## Menjalankan Pengujian Otomatis
 
+**Audit alur pengguna (end-to-end, butuh server berjalan):**
+```bash
+node tools/php-wasm-runner.js serve 8080        # terminal 1
+python3 tools/journey-audit.py                 # terminal 2 (62 langkah)
+```
+Skrip menelusuri persis perjalanan tenant baru — daftar → login → input domain → cek domain → test snippet →
+pasang snippet (collector) → cek report → growth/settings/share/demo/healthz/robots → pembayaran (tenant →
+verifikasi admin) → subscription (trial sekali pakai, downgrade, batas paket). Isi `FROM_BASE` /
+`FROM_ADMIN_EMAIL` bila server atau akun superadmin berbeda.
+
 Suite pengujian utama berjalan **offline** memakai database SQLite sekali-pakai (`storage/testsuite-<pid>.db`) sehingga tidak pernah menyentuh data produksi:
 
 ```bash
-php tests/run_tests.php                 # seluruh suite (>= 340 assertion)
+php tests/run_tests.php                 # seluruh suite (>= 460 assertion)
 php tests/run_tests.php --verbose       # tampilkan semua assertion
-php tests/run_tests.php --group=core    # schema|core|plans|auth|sites|analytics|billing|monitoring|audits|settings|admin|config|reports
+php tests/run_tests.php --group=core    # schema|core|plans|auth|sites|analytics|billing|billing_gate|monitoring|audits|settings|admin|config|reports|ui|ops
 
 # di lingkungan tanpa PHP:
 node tools/php-wasm-runner.js cli tests/run_tests.php

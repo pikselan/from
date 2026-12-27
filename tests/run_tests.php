@@ -78,7 +78,7 @@ foreach (array_slice($argv ?? [], 1) as $arg) {
     } elseif ($arg === '--verbose' || $arg === '-v') {
         $options['verbose'] = true;
     } elseif ($arg === '--help' || $arg === '-h') {
-        echo "Usage: php tests/run_tests.php [--verbose] [--group=schema|core|plans|auth|sites|analytics|billing|monitoring|audits|settings|admin|config|reports|ops]\n";
+        echo "Usage: php tests/run_tests.php [--verbose] [--group=schema|core|plans|auth|sites|analytics|billing|billing_gate|monitoring|audits|settings|admin|config|reports|ops]\n";
         exit(0);
     }
 }
@@ -382,6 +382,10 @@ if ($shouldRun('auth')) {
 
     $email = 'auth.user@example.test';
     $suite->assertTrue('auth: short password rejected', !empty(AuthService::register('A', $email, 'short')['error']));
+    $nameError = (string) (AuthService::register('A', $email, 'SecretFrom2026!')['error'] ?? '');
+    $suite->assertContains('auth: validation message follows the page language (English default)', 'between 2 and 120', $nameError);
+    $passwordError = (string) (AuthService::register('Auth User', 'lang.check@example.test', 'short')['error'] ?? '');
+    $suite->assertContains('auth: password error is translated, not hardcoded', 'at least 8 characters', $passwordError);
     $suite->assertTrue('auth: invalid email rejected', !empty(AuthService::register('Auth User', 'not-an-email', 'SecretFrom2026!')['error']));
 
     $reg = AuthService::register('Auth User', $email, 'SecretFrom2026!');
@@ -462,6 +466,28 @@ if ($shouldRun('sites')) {
 
     SiteService::setSelfExclusion($userId, true);
     $suite->assertSame('sites: self-exclusion persisted', 1, (int) Database::fetchValue('SELECT self_excluded FROM users WHERE id = ?', [$userId]));
+
+    // Pesan galat harus tepat: domain duplikat dicek SEBELUM batas paket, supaya
+    // tenant paket Free tidak diberi tahu "batas domain tercapai" saat mengulang
+    // domain yang sama.
+    $freeOwner = (int) (AuthService::register('Free Domain Owner', 'free.domain@example.test', 'SecretFrom2026!')['user_id'] ?? 0);
+    SiteService::createSite($freeOwner, ['domain' => 'satu.example.test'], $freeOwner);
+    $duplicateMessage = '';
+    try {
+        SiteService::createSite($freeOwner, ['domain' => 'satu.example.test'], $freeOwner);
+    } catch (\Throwable $e) {
+        $duplicateMessage = get_class($e) . ': ' . $e->getMessage();
+    }
+    $suite->assertContains('sites: duplicate on a full plan reports the duplicate, not the limit', 'InvalidArgumentException', $duplicateMessage);
+    $suite->assertContains('sites: duplicate message mentions the domain already registered', 'already registered', $duplicateMessage);
+    $limitMessage = '';
+    try {
+        SiteService::createSite($freeOwner, ['domain' => 'dua.example.test'], $freeOwner);
+    } catch (\Throwable $e) {
+        $limitMessage = get_class($e) . ': ' . $e->getMessage();
+    }
+    $suite->assertContains('sites: a new domain on a full plan still reports the plan limit', 'DomainException', $limitMessage);
+    $suite->assertContains('sites: plan limit message is localized through t()', 'at most', $limitMessage);
 }
 
 // ---------------------------------------------------------------------------
@@ -580,6 +606,147 @@ if ($shouldRun('billing')) {
     $suite->assertThrows('billing: webhook config requires premium plan', \DomainException::class, static fn() => BillingService::updateWebhookConfig($userId, 'starter', 'https://example.com/hook', 'x'));
     $suite->assertThrows('billing: webhook config blocks SSRF targets', \InvalidArgumentException::class, static fn() => BillingService::updateWebhookConfig($userId, 'premium', 'http://127.0.0.1:9000/hook', 'x'));
     $suite->assertThrows('billing: team invites require premium plan', \DomainException::class, static fn() => BillingService::inviteTeamMember($userId, 'starter', 'member@example.test', 'viewer'));
+}
+
+// ---------------------------------------------------------------------------
+// 6b. Gated plan changes: payment-required upgrades, one-time trial, downgrades
+// ---------------------------------------------------------------------------
+if ($shouldRun('billing_gate')) {
+    $suite->startGroup('billing_gate');
+
+    // Admin actor for the payment verification path (used by /admin/payments).
+    $adminActor = (int) (AuthService::register('Gate Admin', 'gate.admin@example.test', 'SecretFrom2026!')['user_id'] ?? 0);
+    Database::execute('UPDATE users SET is_admin = 1 WHERE id = ?', [$adminActor]);
+    $suite->assertTrue('gate: admin actor available for payment verification', $adminActor > 0);
+
+    $gateUser = (int) (AuthService::register('Gate Tenant', 'gate.tenant@example.test', 'SecretFrom2026!')['user_id'] ?? 0);
+    $suite->assertTrue('gate: tenant registered on free plan', $gateUser > 0
+        && SubscriptionService::ensureUserBilling($gateUser)['plan']['code'] === 'free');
+    $suite->assertSame('gate: self-service switch is off by default', '0', SettingsService::get('billing.self_service_upgrade', 'missing'));
+    $suite->assertTrue('gate: fresh account is offered one trial', SubscriptionService::trialAvailable($gateUser));
+    $suite->assertTrue('gate: trial length is bounded (1-30 days)', SubscriptionService::trialDays() >= 1 && SubscriptionService::trialDays() <= 30, SubscriptionService::trialDays());
+
+    // --- Upgrade without a payment must never activate the plan ---------------
+    $blocked = SubscriptionService::requestPlanChange($gateUser, 'premium');
+    $suite->assertSame('gate: upgrade without payment returns payment_required', 'payment_required', $blocked['mode']);
+    $suite->assertTrue('gate: blocked upgrade flags payment_required', (bool) $blocked['payment_required']);
+    $suite->assertFalse('gate: blocked upgrade reports no change', (bool) $blocked['changed']);
+    $suite->assertSame('gate: blocked upgrade keeps the free plan', 'free', SubscriptionService::ensureUserBilling($gateUser)['plan']['code']);
+    $suite->assertSame('gate: blocked upgrade writes no payment row', 0, (int) Database::fetchValue('SELECT COUNT(*) FROM payment_logs WHERE user_id = ?', [$gateUser]));
+    $suite->assertSame('gate: blocked upgrade is audited', 1, (int) Database::fetchValue(
+        "SELECT COUNT(*) FROM audit_logs WHERE user_id = ? AND action = 'subscription.upgrade_requires_payment'", [$gateUser]
+    ));
+    $suite->assertSame('gate: unknown plan is rejected', 'x', (static function () use ($gateUser): string {
+        try {
+            SubscriptionService::requestPlanChange($gateUser, 'ultimate');
+        } catch (\InvalidArgumentException) {
+            return 'x';
+        }
+        return 'no-exception';
+    })());
+
+    // --- A pending invoice is surfaced but still does not activate -----------
+    $now = Database::nowUtc();
+    Database::execute(
+        "INSERT INTO payment_logs (user_id, amount, plan_code, payment_method, reference_id, status, notes, created_at)
+         VALUES (?, ?, 'premium', 'manual_bca', 'GATE-PENDING-1', 'pending', 'menunggu verifikasi', ?)",
+        [$gateUser, 100000, $now]
+    );
+    $withPending = SubscriptionService::requestPlanChange($gateUser, 'premium');
+    $suite->assertSame('gate: pending invoice reference is surfaced', 'GATE-PENDING-1', (string) ($withPending['pending_payment']['reference_id'] ?? ''));
+    $suite->assertSame('gate: pending invoice still does not activate', 'payment_required', $withPending['mode']);
+    $suite->assertSame('gate: pending invoice keeps the free plan', 'free', SubscriptionService::ensureUserBilling($gateUser)['plan']['code']);
+
+    // --- Activation only through payment_logs (admin verification) -----------
+    $paymentId = (int) Database::fetchValue('SELECT id FROM payment_logs WHERE reference_id = ?', ['GATE-PENDING-1']);
+    $verify = AdminService::setPaymentStatus($adminActor, $paymentId, 'paid');
+    $suite->assertTrue('gate: admin marks the invoice as paid', (bool) ($verify['ok'] ?? false), $verify);
+    $suite->assertSame('gate: verified payment activates the plan', 'premium', SubscriptionService::ensureUserBilling($gateUser)['plan']['code']);
+    $suite->assertSame('gate: invoice stored as paid', 'paid', (string) Database::fetchValue('SELECT status FROM payment_logs WHERE id = ?', [$paymentId]));
+
+    // --- Downgrades stay instant and never need a payment --------------------
+    $down = SubscriptionService::requestPlanChange($gateUser, 'starter');
+    $suite->assertSame('gate: downgrade applies immediately', 'downgrade', $down['mode']);
+    $suite->assertSame('gate: downgrade lands on starter', 'starter', SubscriptionService::ensureUserBilling($gateUser)['plan']['code']);
+    $suite->assertSame('gate: downgrade is audited', 1, (int) Database::fetchValue(
+        "SELECT COUNT(*) FROM audit_logs WHERE user_id = ? AND action = 'subscription.plan_downgraded'", [$gateUser]
+    ));
+    $suite->assertSame('gate: free plan is reachable without payment', 'downgrade', SubscriptionService::requestPlanChange($gateUser, 'free')['mode']);
+    $suite->assertSame('gate: tenant is back on free', 'free', SubscriptionService::ensureUserBilling($gateUser)['plan']['code']);
+    $suite->assertSame('gate: same plan on free is a no-op', 'already_active', SubscriptionService::requestPlanChange($gateUser, 'free')['mode']);
+
+    // --- One-time trial ------------------------------------------------------
+    $trialUser = (int) (AuthService::register('Trial Tenant', 'trial.tenant@example.test', 'SecretFrom2026!')['user_id'] ?? 0);
+    $trial = SubscriptionService::requestPlanChange($trialUser, 'starter', true);
+    $suite->assertSame('gate: first trial starts', 'trial', $trial['mode']);
+    $suite->assertSame('gate: trial subscription status stored', 'trial', (string) (SubscriptionService::ensureUserBilling($trialUser)['subscription']['status'] ?? ''));
+    $suite->assertTrue('gate: trial date is recorded on the user', SubscriptionService::trialUsedAt($trialUser) !== null);
+    $suite->assertFalse('gate: trial is consumed', (bool) $trial['trial_available']);
+    $trialEnd = (string) (SubscriptionService::ensureUserBilling($trialUser)['subscription']['current_period_end'] ?? '');
+    $trialEndDays = (int) round(((strtotime($trialEnd . ' UTC') ?: 0) - time()) / 86400);
+    $suite->assertTrue('gate: trial period equals the configured length', abs($trialEndDays - SubscriptionService::trialDays()) <= 1, [$trialEndDays, SubscriptionService::trialDays()]);
+    $suite->assertThrows('gate: second trial is refused', \DomainException::class, static fn() => SubscriptionService::requestPlanChange($trialUser, 'premium', true));
+    $suite->assertSame('gate: upgrade after the trial still needs payment', 'payment_required', SubscriptionService::requestPlanChange($trialUser, 'premium')['mode']);
+    $suite->assertSame('gate: trial tenant cannot double-start', 'starter', SubscriptionService::ensureUserBilling($trialUser)['plan']['code']);
+    // Trial Starter -> Premium tidak boleh jadi "downgrade gratis" 30 hari.
+    $suite->assertSame('gate: switching to another paid plan during a trial needs payment', 'payment_required', SubscriptionService::requestPlanChange($trialUser, 'premium')['mode']);
+    $trialDowngradeUser = (int) (AuthService::register('Trial Downgrader', 'trial.downgrader@example.test', 'SecretFrom2026!')['user_id'] ?? 0);
+    SubscriptionService::requestPlanChange($trialDowngradeUser, 'premium', true);
+    $suite->assertSame('gate: trial -> free cancellation stays instant', 'downgrade', SubscriptionService::requestPlanChange($trialDowngradeUser, 'free')['mode']);
+
+    // Registering directly on a paid plan consumes the single trial.
+    $regPaid = (int) (AuthService::register('Trial At Signup', 'trial.signup@example.test', 'SecretFrom2026!', 'premium')['user_id'] ?? 0);
+    $suite->assertSame('gate: signup on a paid plan consumes the trial', 'premium', SubscriptionService::ensureUserBilling($regPaid)['plan']['code']);
+    $suite->assertTrue('gate: signup trial is recorded', SubscriptionService::trialUsedAt($regPaid) !== null);
+    $suite->assertThrows('gate: signup trial cannot be reused', \DomainException::class, static fn() => SubscriptionService::requestPlanChange($regPaid, 'starter', true));
+
+    // --- Operator switch: billing.self_service_upgrade -----------------------
+    SettingsService::save(['billing.self_service_upgrade' => '1'], $adminActor);
+    $suite->assertTrue('gate: operator switch is readable', SubscriptionService::selfServiceUpgradeAllowed());
+    $selfServiceUser = (int) (AuthService::register('Self Service', 'self.service@example.test', 'SecretFrom2026!')['user_id'] ?? 0);
+    $direct = SubscriptionService::requestPlanChange($selfServiceUser, 'premium');
+    $suite->assertSame('gate: self-service switch activates immediately', 'self_service', $direct['mode']);
+    $suite->assertSame('gate: self-service upgrade applied', 'premium', SubscriptionService::ensureUserBilling($selfServiceUser)['plan']['code']);
+    $suite->assertSame('gate: self-service upgrade is audited', 1, (int) Database::fetchValue(
+        "SELECT COUNT(*) FROM audit_logs WHERE user_id = ? AND action = 'subscription.self_service_activated'", [$selfServiceUser]
+    ));
+    SettingsService::save(['billing.self_service_upgrade' => '0'], $adminActor);
+    $gateRestoredUser = (int) (AuthService::register('Gate Restored', 'gate.restored@example.test', 'SecretFrom2026!')['user_id'] ?? 0);
+    $suite->assertSame('gate: turning the switch off restores payment gating', 'payment_required', SubscriptionService::requestPlanChange($gateRestoredUser, 'premium')['mode']);
+
+    // --- Trial can be disabled by the operator -------------------------------
+    SettingsService::save(['billing.trial_enabled' => '0'], $adminActor);
+    $noTrialUser = (int) (AuthService::register('No Trial', 'no.trial@example.test', 'SecretFrom2026!')['user_id'] ?? 0);
+    $suite->assertFalse('gate: operator can disable trials', SubscriptionService::trialAvailable($noTrialUser));
+    $suite->assertThrows('gate: disabled trial is refused', \DomainException::class, static fn() => SubscriptionService::requestPlanChange($noTrialUser, 'starter', true));
+    $signupNoTrial = (int) (AuthService::register('No Trial Signup', 'no.trial.signup@example.test', 'SecretFrom2026!', 'premium')['user_id'] ?? 0);
+    $suite->assertSame('gate: signup falls back to free when trials are off', 'free', SubscriptionService::ensureUserBilling($signupNoTrial)['plan']['code']);
+    SettingsService::save(['billing.trial_enabled' => '1'], $adminActor);
+
+    // --- Tenant API never trusts a client supplied status -------------------
+    $apiSource = (string) file_get_contents($rootDir . '/public/api/billing.php');
+    $suite->assertFalse('gate: api stops reading plan status from the client', str_contains($apiSource, "\$body['status']"));
+    $suite->assertContains('gate: api routes plan changes through the gate', 'requestPlanChange', $apiSource);
+    $suite->assertContains('gate: api answers PAYMENT_REQUIRED for gated upgrades', "'PAYMENT_REQUIRED'", $apiSource);
+    $suite->assertContains('gate: tenant api cannot self-verify payments', "'Payments are verified by an admin or the gateway webhook.'", $apiSource);
+    $viewSource = (string) file_get_contents($rootDir . '/src/Views/dashboard/billing.php');
+    $suite->assertFalse('gate: billing view has no tenant verify button', str_contains($viewSource, 'verify-pay-btn'));
+    $suite->assertContains('gate: billing view explains the activation policy', 'How plan activation works', $viewSource);
+    $registerSource = (string) file_get_contents($rootDir . '/src/Views/auth/register.php');
+    $suite->assertContains('gate: signup copy reflects the configured trial length', ':days-day free trial', $registerSource);
+    $suite->assertContains('gate: signup copy states the trial is one-time', 'once per account', $registerSource);
+    $suite->assertContains('gate: signup honours billing.trial_enabled', 'billing.trial_enabled', (string) file_get_contents($rootDir . '/public/index.php'));
+
+    // Instalasi lama: skrip upgrade manual harus sejalan dengan skema & migrasi.
+    $upgradeSql = (string) file_get_contents($rootDir . '/database/upgrade_fase13.sql');
+    $suite->assertContains('gate: manual upgrade script adds the trial column', 'ADD COLUMN `trial_used_at` DATETIME NULL', $upgradeSql);
+    $suite->assertContains('gate: upgrade script documents the duplicate-column case', '1060', $upgradeSql);
+    $suite->assertContains('gate: migration version bumped for the trial column', 'public const VERSION = 5;', (string) file_get_contents($rootDir . '/src/Core/Migrations.php'));
+    $suite->assertContains('gate: README explains re-importing database.sql is not an upgrade', 'bukan** skrip upgrade', (string) file_get_contents($rootDir . '/README.md'));
+
+    // Kembalikan jumlah superadmin agar grup 'admin' (guard rail anti lock-out) tetap valid.
+    Database::execute('UPDATE users SET is_admin = 0 WHERE id = ?', [$adminActor]);
+    $suite->assertSame('gate: admin actor demoted after the payment tests', 0, (int) Database::fetchValue('SELECT is_admin FROM users WHERE id = ?', [$adminActor]));
 }
 
 // ---------------------------------------------------------------------------
@@ -827,7 +994,12 @@ if ($shouldRun('admin')) {
     $suite->assertTrue('admin: suspend mencabut seluruh API key', Database::fetchOne('SELECT revoked_at FROM api_keys WHERE id = ?', [(int) $apiKey['id']])['revoked_at'] !== null);
     $loginAttempt = AuthService::login('tenant.biasa@example.test', 'SecretFrom2026!');
     $suite->assertFalse('admin: login akun ditangguhkan ditolak', (bool) $loginAttempt['ok']);
-    $suite->assertContains('admin: pesan penangguhan informatif', 'dinonaktifkan', (string) ($loginAttempt['error'] ?? ''));
+    $suspendedMessage = (string) ($loginAttempt['error'] ?? '');
+    $suite->assertTrue(
+        'admin: pesan penangguhan informatif',
+        str_contains($suspendedMessage, 'suspended') || str_contains($suspendedMessage, 'dinonaktifkan'),
+        $suspendedMessage
+    );
     $suite->assertTrue('admin: status tak dikenal ditolak', AdminService::setUserStatus($adminId, $tenantId, 'deleted')['ok'] === false);
     $suite->assertSame('admin: aktifkan kembali tenant', ['ok' => true], AdminService::setUserStatus($adminId, $tenantId, 'active'));
 
@@ -861,6 +1033,114 @@ if ($shouldRun('admin')) {
         static fn(bool $carry, array $row): bool => $carry && $row['status'] === 'paid',
         true
     ));
+}
+
+// ---------------------------------------------------------------------------
+// 10b. Paket internal superadmin: tanpa tagihan bulanan, tanpa batas resource
+// ---------------------------------------------------------------------------
+if ($shouldRun('unlimited') || $shouldRun('admin')) {
+    $suite->startGroup('unlimited');
+
+    $staffReg = AuthService::register('Staff Unlimited', 'staff.unlimited@example.test', 'SecretFrom2026!', 'free');
+    $staffId = (int) ($staffReg['user_id'] ?? 0);
+    $suite->assertSame('unlimited: promote fixture ke superadmin', ['ok' => true], AdminService::setUserAdmin($staffId, $staffId, true));
+
+    $staffPlan = SubscriptionService::planForUserId($staffId);
+    $suite->assertSame('unlimited: superadmin memakai paket unlimited', 'unlimited', (string) $staffPlan['code']);
+    $suite->assertTrue('unlimited: paket ditandai unlimited', SubscriptionService::isUnlimitedPlan($staffPlan));
+    $suite->assertSame('unlimited: tagihan bulanan nol', 0, (int) $staffPlan['price_idr']);
+    $suite->assertTrue('unlimited: batas domain jauh di atas Premium', (int) $staffPlan['max_domains'] > (int) Config::plan('premium')['max_domains'], $staffPlan['max_domains']);
+    $suite->assertTrue('unlimited: kuota pageview jauh di atas Premium', (int) $staffPlan['monthly_pageviews'] > (int) Config::plan('premium')['monthly_pageviews'], $staffPlan['monthly_pageviews']);
+    $suite->assertTrue('unlimited: retensi data lebih panjang dari Premium', (int) $staffPlan['retention_days'] > (int) Config::plan('premium')['retention_days'], $staffPlan['retention_days']);
+
+    $staffBilling = SubscriptionService::ensureUserBilling($staffId);
+    $suite->assertSame('unlimited: paket efektif di billing adalah unlimited', 'unlimited', (string) $staffBilling['plan']['code']);
+    $suite->assertSame('unlimited: langganan tidak pernah berstatus trial/expired', 'active', (string) $staffBilling['subscription']['status']);
+    $suite->assertSame('unlimited: nominal langganan Rp 0', 0, (int) $staffBilling['subscription']['amount_idr']);
+    $suite->assertSame('unlimited: kuota usage memakai paket unlimited', (int) $staffPlan['monthly_pageviews'], (int) $staffBilling['usage']['quota_limit']);
+
+    $publicPlans = SubscriptionService::publicPlans();
+    $suite->assertSame('unlimited: paket publik tetap tiga', 3, count($publicPlans));
+    $suite->assertFalse('unlimited: paket internal tidak dijual di halaman billing', array_key_exists('unlimited', $publicPlans), array_keys($publicPlans));
+
+    // Batas domain: tenant Free mentok di 1, superadmin tidak dibatasi.
+    SiteService::createSite($staffId, ['domain' => 'staff-satu.example.test'], $staffId);
+    SiteService::createSite($staffId, ['domain' => 'staff-dua.example.test'], $staffId);
+    SiteService::createSite($staffId, ['domain' => 'staff-tiga.example.test'], $staffId);
+    $suite->assertSame(
+        'unlimited: superadmin bisa melewati batas domain paket tersimpan',
+        3,
+        (int) Database::fetchValue('SELECT COUNT(*) FROM sites WHERE user_id = ? AND is_locked = 0', [$staffId])
+    );
+
+    // Kuota: usage sengaja melewati batas untuk memastikan tidak ada grace/pause.
+    Database::execute(
+        'UPDATE usage_monthly SET pageviews_count = quota_limit + 5000, status = \'ok\', grace_started_at = NULL, grace_ends_at = NULL WHERE user_id = ?',
+        [$staffId]
+    );
+    $staffQuota = SubscriptionService::checkCollectorQuota($staffId);
+    $suite->assertTrue('unlimited: ingestion tetap diterima meski usage melewati kuota', $staffQuota['allowed']);
+    $suite->assertSame('unlimited: status kuota tetap ok (tanpa grace/paused)', 'ok', (string) $staffQuota['status']);
+    $suite->assertFalse('unlimited: tidak masuk grace period', $staffQuota['in_grace']);
+    $notifBefore = (int) Database::fetchValue('SELECT COUNT(*) FROM notifications WHERE user_id = ?', [$staffId]);
+    SubscriptionService::recordUsage($staffId, (int) Database::fetchValue('SELECT id FROM sites WHERE user_id = ? ORDER BY id LIMIT 1', [$staffId]), true);
+    $suite->assertSame(
+        'unlimited: pemakaian tinggi tidak memunculkan notifikasi kuota',
+        $notifBefore,
+        (int) Database::fetchValue('SELECT COUNT(*) FROM notifications WHERE user_id = ?', [$staffId])
+    );
+    $suite->assertSame('unlimited: usage tidak pernah dipause', 'ok', (string) Database::fetchValue('SELECT status FROM usage_monthly WHERE user_id = ?', [$staffId]));
+
+    // Tidak ada tagihan/invoice untuk superadmin.
+    $suite->assertThrows(
+        'unlimited: changePlan menolak akun superadmin',
+        \DomainException::class,
+        static fn() => SubscriptionService::changePlan($staffId, 'premium', 'active')
+    );
+    $suite->assertThrows(
+        'unlimited: requestPlanChange (self-service) menolak superadmin',
+        \DomainException::class,
+        static fn() => SubscriptionService::requestPlanChange($staffId, 'premium')
+    );
+    $suite->assertSame(
+        'unlimited: konsol admin tidak bisa mengubah paket superadmin',
+        false,
+        (bool) (AdminService::setUserPlan($staffId, $staffId, 'premium')['ok'] ?? true)
+    );
+    $suite->assertSame(
+        'unlimited: tidak ada baris pembayaran untuk superadmin',
+        0,
+        (int) Database::fetchValue('SELECT COUNT(*) FROM payment_logs WHERE user_id = ?', [$staffId])
+    );
+    $suite->assertThrows(
+        'unlimited: paket internal tidak bisa dipilih tenant',
+        \InvalidArgumentException::class,
+        static fn() => SubscriptionService::requestPlanChange((int) Database::fetchValue("SELECT id FROM users WHERE email = 'tenant.biasa@example.test'"), 'unlimited')
+    );
+    $suite->assertSame('unlimited: planRank menempatkan unlimited di atas Premium', 4, SubscriptionService::planRank('unlimited'));
+
+    // Billing view: superadmin tidak melihat matriks paket / form pembayaran.
+    $billingViewSource = (string) file_get_contents($rootDir . '/src/Views/dashboard/billing.php');
+    $suite->assertContains('unlimited: halaman billing punya panel khusus superadmin', '$isUnlimitedPlan', $billingViewSource);
+    $suite->assertContains('unlimited: panel superadmin menyatakan tanpa tagihan', 'never billed', $billingViewSource);
+    $suite->assertContains('unlimited: matriks paket memakai daftar publik', 'SubscriptionService::publicPlans()', $billingViewSource);
+    $billingApiSource = (string) file_get_contents($rootDir . '/public/api/billing.php');
+    $suite->assertContains('unlimited: API billing menyembunyikan paket internal', 'SubscriptionService::publicPlans()', $billingApiSource);
+    $suite->assertContains('unlimited: API billing memblokir superadmin', 'isAdminUser($ownerId)', $billingApiSource);
+
+    // Laporan domain milik superadmin memakai gate paket unlimited.
+    $staffSiteId = (int) Database::fetchValue('SELECT id FROM sites WHERE user_id = ? ORDER BY id LIMIT 1', [$staffId]);
+    $staffReport = ReportService::build($staffSiteId, (int) gmdate('Y'), (int) gmdate('n'), 'unlimited');
+    $suite->assertTrue('unlimited: laporan superadmin membuka semua dimensi', $staffReport['plan_gates']['hosts'] && $staffReport['plan_gates']['search']);
+
+    // Toolbar laporan: select tahun tidak boleh melebar 100% (menabrak tombol JPG).
+    $reportsViewSource = (string) file_get_contents($rootDir . '/src/Views/dashboard/reports.php');
+    $suite->assertSame(
+        'unlimited: kedua select bulan/tahun laporan memakai lebar intrinsik (tidak 100%)',
+        2,
+        substr_count($reportsViewSource, 'sm:w-auto sm:flex-none" aria-label=')
+    );
+    $suite->assertContains('unlimited: tombol JPG laporan memakai tinggi seragam', 'id="exportJpgBtn" class="from-btn-primary h-9', $reportsViewSource);
 }
 
 // ---------------------------------------------------------------------------
@@ -1087,6 +1367,29 @@ if ($shouldRun('reports')) {
 // Ops, keamanan akun & growth (Fase 9)
 // ---------------------------------------------------------------------------
 $suite->startGroup('ui');
+
+// Tracker t.js: pernah rusak karena blok RUM ditempel tanpa pemisah sehingga
+// (a) Web Vitals tidak pernah dikirim, (b) popstate melempar TypeError, dan
+// (c) normalisasi path memotong karakter terakhir setiap URL.
+$trackerJs = (string) file_get_contents($rootDir . '/public/t.js');
+$suite->assertTrue('ui: tracker size stays under the documented 3 KB', strlen($trackerJs) < 3072, strlen($trackerJs));
+$suite->assertContains('ui: tracker ships Core Web Vitals (PerformanceObserver)', 'PerformanceObserver', $trackerJs);
+$suite->assertContains('ui: tracker posts vitals events', "t:'vitals'", $trackerJs);
+$suite->assertFalse('ui: tracker no longer nests the vitals block inside a pageview call', str_contains($trackerJs, 'V()(()=>'), 'regresi blok RUM');
+$suite->assertContains('ui: tracker strips trailing slashes only', "charAt(a.length-1)=='/'", $trackerJs);
+$suite->assertContains('ui: tracker keeps the utm parser', 'utm_', $trackerJs);
+$suite->assertContains('ui: tracker exposes window.from.track', 'window.from={track', $trackerJs);
+
+// Collector: setiap jalur galat wajib memakai Security yang di-import,
+// kalau tidak PHP fatal "Class Security not found" (HTTP 500 + bocor path).
+$collectorSource = (string) file_get_contents($rootDir . '/public/api/collect.php');
+$suite->assertContains('ui: collector imports the Security helper it calls', 'use From\\Core\\Security;', $collectorSource);
+$suite->assertContains('ui: collector rejects oversized payloads with 413', "'PAYLOAD_TOO_LARGE'", $collectorSource);
+$suite->assertContains('ui: collector rejects non-POST with 405', "'METHOD_NOT_ALLOWED'", $collectorSource);
+$sitesApiSource = (string) file_get_contents($rootDir . '/public/api/sites.php');
+$suite->assertContains('ui: sites api builds snippets from the configured app URL', 'SettingsService::appUrl()', $sitesApiSource);
+$sitesViewSource = (string) file_get_contents($rootDir . '/src/Views/dashboard/sites.php');
+$suite->assertContains('ui: snippet size label is measured, not hardcoded', "t('Snippet in <head> (:size)'", $sitesViewSource);
 
 // ---------------------------------------------------------------- UI & keamanan rute
 $view = static fn(string $rel): string => (string) file_get_contents($rootDir . '/src/Views/' . $rel);

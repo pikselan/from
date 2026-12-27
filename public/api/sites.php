@@ -18,7 +18,7 @@ try {
     if ($method === 'GET') {
         $sites = SiteService::listSites($ownerId);
         $plan = $user['billing']['plan'];
-        $appUrl = (string) \From\Core\Config::get('app.url', '');
+        $appUrl = \From\Services\SettingsService::appUrl();
         foreach ($sites as &$s) {
             $s['embed'] = SiteService::buildEmbedSnippet($s, $appUrl, !empty($plan['custom_cname']));
         }
@@ -39,7 +39,7 @@ try {
                     Response::error('FORBIDDEN', 'Role Viewer tidak diizinkan menambah domain.', 403);
                 }
                 $site = SiteService::createSite($ownerId, $body, (int) $user['id']);
-                $embed = SiteService::buildEmbedSnippet($site, (string) \From\Core\Config::get('app.url', ''), !empty($user['billing']['plan']['custom_cname']));
+                $embed = SiteService::buildEmbedSnippet($site, \From\Services\SettingsService::appUrl(), !empty($user['billing']['plan']['custom_cname']));
                 Response::json(['site' => $site, 'embed' => $embed], 201);
                 break;
 

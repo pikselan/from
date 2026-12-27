@@ -379,3 +379,167 @@ Status Legenda: `[ ]` Belum mulai | `[-]` Sedang dikerjakan | `[x]` Selesai
   `chart.umd.js` di semua layout (publik, auth, dashboard, admin). Setelah build Tailwind atau perubahan JS,
   peramban langsung memuat aset terbaru tanpa perlu hard-refresh.
 
+
+---
+
+## Fase 13 — Langganan bergerbang: aktivasi hanya lewat pembayaran/webhook
+
+**Masalah.** Tombol paket di `/app/billing` memanggil `POST /api/billing.php {action: change_plan}` yang
+langsung menjalankan `SubscriptionService::changePlan()`. Tidak ada cek pembayaran, trial, atau peran admin,
+dan klien ikut mengirim `status` (`active|trial|expired`). Akibatnya tenant bisa bolak-balik Free → Starter →
+Premium tanpa membayar, kuota bulanan ikut ter-reset setiap kali, dan tenant bahkan punya aksi
+`verify_payment` untuk melunasi pembayarannya sendiri.
+
+**Perubahan**
+
+1. **Gerbang tunggal `SubscriptionService::requestPlanChange()`** (`mode` = `already_active|downgrade|trial|self_service|payment_required`):
+   - Turun paket (rank lebih rendah) dan kembali ke Free → **langsung berlaku**, tanpa pembayaran (aturan
+     downgrade/arsip domain tetap jalan dan tetap dicatat `subscription.plan_downgraded`).
+   - Naik paket / perpanjangan paket berbayar → **hanya** lewat `payment_logs` yang diverifikasi admin
+     (`AdminService::setPaymentStatus`, `payment.auto_activate_on_paid`) atau webhook gateway
+     (`BillingService::processBillingWebhook`, idempoten per `reference_id`). Tanpa itu API membalas
+     **402 `PAYMENT_REQUIRED`** berisi paket, harga, status trial, dan referensi invoice pending.
+   - Paket yang sama dan periodenya masih berjalan → `already_active` (tidak menagih ulang).
+   - Selama `status = trial`, berpindah ke paket berbayar lain **tetap butuh pembayaran** supaya trial tidak
+     bisa dipakai mendapat paket aktif 30 hari gratis; batal ke Free tetap instan.
+2. **Uji coba sekali pakai:** kolom baru `users.trial_used_at` (skema MySQL + SQLite + migrasi **VERSION 5**).
+   Trial berdurasi `BILLING_TRIAL_DAYS` (default 14, maks 30) dan hanya bisa dimulai sekali per akun —
+   percobaan kedua dibalas **403 `TRIAL_ALREADY_USED`**. Mendaftar langsung pada paket berbayar juga
+   menghabiskan jatah trial, dan bila `billing.trial_enabled = 0` pendaftaran otomatis mulai dari Free.
+3. **Saklar operator di `/admin/settings`** (grup baru **Billing & plans**):
+   - `billing.self_service_upgrade` (default **0**) — untuk demo/instalasi internal yang memang ingin
+     peralihan paket instan (mode `self_service`, audit `subscription.self_service_activated`).
+   - `billing.trial_enabled` (default **1**) — mematikan uji coba gratis.
+4. **API tenant dirapikan** (`public/api/billing.php`): `change_plan` sekarang menerima
+   `plan_code` + `use_trial` saja (tidak ada `status` dari klien), meneruskan ke `requestPlanChange()`, dan
+   memetakan hasilnya ke 402/403. Aksi `verify_payment` **dihapus** — verifikasi hanya di `/admin/payments`.
+5. **UI `/app/billing`**: banner "Cara aktivasi paket" (turun paket instan, paket berbayar setelah pembayaran
+   diverifikasi, plus status trial), kartu paket dengan CTA berbeda per kondisi (`Downgrade to Free`,
+   `Start 14-day free trial`, `Request <plan> upgrade`, atau `Activate <plan> now` saat self-service aktif),
+   badge **"Menunggu verifikasi"** berisi referensi invoice pending, tombol "Verify (Admin)" milik tenant
+   diganti label "Waiting for admin verification", dan semua label baru melewati `t()` + katalog `lang/id.php`.
+6. **Audit baru:** `subscription.upgrade_requires_payment`, `subscription.trial_started`,
+   `subscription.self_service_activated`, `subscription.plan_downgraded`.
+
+**Upgrade instalasi lama**
+- `database/database.sql` hanya berisi `CREATE TABLE IF NOT EXISTS` (28 tabel) tanpa `ALTER`/`INSERT`, jadi
+  import ulang ke database yang sudah berisi tabel **tidak** menambah kolom baru.
+- Perubahan skema Fase 13 (`users.trial_used_at`) diterapkan **otomatis** oleh `Migrations::ensure()` pada
+  request pertama (`VERSION 5`), atau manual lewat `database/upgrade_fase13.sql` di phpMyAdmin (error #1060 =
+  kolom sudah ada). Verifikasi: `SHOW COLUMNS FROM users LIKE 'trial_used_at'` & `php scripts/check_schema.php`.
+- Setting `billing.*` tidak butuh migrasi (default dari `SettingsService::SCHEMA`).
+
+**Verifikasi**
+- Suite **447 assertion, 447 lulus**; grup baru **`billing_gate`** (36 assertion) menguji: upgrade tanpa
+  pembayaran tertahan, tidak ada baris `payment_logs` yang dibuat, referensi invoice pending terlihat,
+  aktivasi setelah admin menandai lunas, downgrade instan + audit, trial sekali pakai (termasuk trial →
+  paket berbayar lain), pendaftaran paket berbayar menghabiskan trial, saklar self-service/trial, API tidak
+  lagi membaca `status` klien, dan view tanpa tombol verifikasi.
+- HTTP E2E: register → `/app/billing` (banner + CTA) → `change_plan premium` **402** → `use_trial` **200
+  trial** → trial kedua **403** → `change_plan free` **200 downgrade** → `verify_payment` **403**;
+  `submit_manual_payment` → badge pending → admin `/admin/payments/{id}/paid` → paket aktif.
+- `/admin/settings` menampilkan grup **Billing & plans** dengan kedua saklar; halaman billing EN & ID tanpa
+  warning; `check_schema.php` BERSIH; lint 104/104 berkas.
+
+---
+
+## Fase 14 — Audit alur pengguna end-to-end (daftar → bayar → langganan)
+
+**Cara audit.** Skrip baru `tools/journey-audit.py` menelusuri perjalanan tenant baru lewat HTTP
+(`daftar → login → input domain → cek domain → test snippet → pasang snippet → cek report → modul lain →
+pembayaran → subscription`). Satu kali jalan: **62 langkah**, semua PASS setelah perbaikan di bawah.
+
+**Temuan & perbaikan**
+
+1. **`public/t.js` rusak secara struktural (paling serius).** Blok Web Vitals ditempel setelah
+   `onpopstate=()=>…V()` tanpa pemisah, menjadi `...V()(()=>{…vitals…})()`:
+   - Web Vitals **tidak pernah dikirim** → panel RUM di laporan selalu kosong (0 `PerformanceObserver` terdaftar).
+   - Menekan Back/Forward dengan path berbeda melempar `TypeError: V(...) is not a function` dan pageview hilang.
+   - Normalisasi path `a[1]&&(a=a.slice(0,-1))` **memotong karakter terakhir setiap URL** (`/blog/post-1` → `/blog/post-`).
+   Perbaikan: file ditulis ulang menjadi dua IIFE terpisah (core + RUM), path hanya memangkas slash di akhir,
+   dan nilai metrik `NaN/null` tidak dikirim. Ukuran 2.982 byte (≈1,4 KB gzip) — klaim dokumentasi diperbarui
+   dari `< 2 KB` menjadi `±2,9 KB`, dan label di `/app/sites` kini **mengukur berkas asli** (byte + gzip) agar
+   tidak pernah salah lagi.
+2. **`public/api/collect.php` fatal 500 pada tiga jalur galat.** `Security::` dipakai tanpa `use From\Core\Security;`
+   sehingga `GET /api/collect.php`, body bukan JSON, dan payload > 16 KB menghasilkan
+   `Fatal error: Class "Security" not found` + path server bocor ke klien. Perbaikan: import ditambahkan;
+   kini 405 / 400 / 413 yang benar.
+3. **Pesan galat domain menyesatkan.** `SiteService::createSite()` memeriksa batas paket **sebelum** duplikat,
+   jadi tenant Free yang mengulang domainnya sendiri diberi pesan "Batas domain paket Free (1 domain) tercapai".
+   Perbaikan: validasi domain + duplikat lebih dulu, pesan batas paket memakai `t()` dengan nama paket & kuota.
+4. **Pesan validasi auth hardcoded Bahasa Indonesia** padahal English adalah default produk
+   (`Nama harus antara 2 hingga 120 karakter.`, `Password minimal 8 karakter.`, dst). 22 pesan
+   `AuthService` (daftar, login, rate limit, reset, verifikasi, 2FA) dikonversi ke `I18n::t()` + 21 entri `lang/id.php`.
+5. **Base URL snippet tidak konsisten.** `/api/sites.php` memakai `Config::get('app.url')` sementara view memakai
+   `SettingsService::appUrl()`, jadi snippet dari API berbeda bila operator mengisi `branding.app_url`.
+   Perbaikan: keduanya memakai `SettingsService::appUrl()`.
+
+**Catatan audit (bukan bug)**
+- `/healthz` mengembalikan **503** pada instalasi baru sampai `cron` pernah jalan dan ada berkas backup —
+  sesuai desain (7 cek: database, storage, schema, cron, mail, backup, disk). Setelah
+  `cron/run.php --module=all` + `scripts/backup.php`, statusnya 200.
+- Audit/uptime manual untuk domain uji ditolak **rapi** oleh SSRF guard (DNS sandbox mengarah ke IP privat):
+  `400 AUDIT_REJECTED` / probe `status: down` dengan alasan jelas, bukan 500.
+- Collector membalas **202 Accepted** (bukan 200) untuk event yang diterima; `t.js` mengirim pageview,
+  heartbeat 25 detik, custom event, serta LCP/CLS/TTFB/INP.
+
+**Verifikasi**
+- `python3 tools/journey-audit.py` → **0 kegagalan** (62 langkah, termasuk pembayaran tenant → verifikasi admin → aktif,
+  trial sekali pakai, downgrade + pemilihan domain, share link Starter, invoice PDF, ekspor SVG, robots, share publik).
+- Suite **469 assertion, 469 lulus** (18 assertion baru: tracker/RUM, jalur galat collector, urutan validasi domain,
+  pesan auth terlokalisasi, label ukuran snippet dinamis); `check_schema.php` BERSIH.
+- `node --check public/t.js` lulus; probe Node dengan stub DOM membuktikan path `/blog/post-1` utuh,
+  3 observer RUM terdaftar, vitals `ttfb/lcp/cls` terkirim, dan popstate tidak lagi melempar error.
+
+---
+
+## Fase 15 — Toolbar laporan & paket internal superadmin
+
+### 1. Tombol *Download JPG* menabrak dropdown tahun di `/app/reports`
+
+Penyebabnya bukan margin, melainkan lebar: `.from-input` memberi `width:100%` dan kedua `<select>`
+memakai `flex-1 … sm:flex-none`. Di layar ≥640px `flex:none` membuang `flex-basis:0` sehingga
+`width:100%` kembali berlaku — tiap select meminta 100% lebar form, form membengkak keluar kotak
+toolbar, dan luapannya menimpa tombol *Download JPG*/*Print* yang sudah wrap ke baris berikutnya.
+
+Perbaikan di `src/Views/dashboard/reports.php`:
+
+- select bulan & tahun: `sm:w-auto sm:flex-none` (lebar intrinsik sejak 640px, `width:100%` hanya di mobile),
+- semua kontrol toolbar memakai `h-9` sehingga satu baris rata dan tidak pernah bertumpuk walau label panjang,
+- tombol `whitespace-nowrap shrink-0` (label "Download JPG (A4 portrait)" tidak lagi pecah dua baris),
+- wrapper `items-center` (bukan `items-end`) agar tinggi seragam benar-benar sejajar.
+
+### 2. Superadmin: tanpa billing bulanan, tanpa batas resource
+
+Ditambahkan paket internal **`unlimited`** di `config/config.php` (`internal_plans => ['unlimited']`) dengan
+nilai di atas Premium: 100.000 domain, 1.000.000.000 pageview/bulan, retensi 3.650 hari (data mentah 365 hari),
+semua dimensi + custom events, ekspor CSV/`.xlsx`, API key, 100 seat tim, 1.000 share link, webhook alert,
+audit SEO/keamanan & uptime, digest harian.
+
+Resolusi paket terpusat di `SubscriptionService`:
+
+- `planForUserRow()` / `planForUserId()` → superadmin (`users.is_admin = 1`) selalu `unlimited`,
+- `isUnlimitedPlan()`, `isAdminUser()`, `publicPlans()` (menyembunyikan paket internal dari UI/API),
+- `ensureUserBilling()` menyajikan langganan `active`, nominal **Rp 0**, tanpa kedaluwarsa, dan kuota paket unlimited
+  **tanpa menulis ulang** baris `subscriptions` tenant — mencabut hak superadmin otomatis mengembalikan paket aslinya,
+- `checkCollectorQuota()` & `recordUsage()` short-circuit: tidak ada grace period, pause ingestion, atau notifikasi kuota 80%/100%,
+- `changePlan()`/`requestPlanChange()` menolak akun superadmin dan menolak pemilihan paket `unlimited` oleh tenant,
+- cron `processExpiredSubscriptions()` tidak pernah menurunkan superadmin ke Free.
+
+Guard billing lain: `public/api/billing.php` (403 untuk semua aksi tulis superadmin + `plans` hanya paket publik),
+`BillingService::processBillingWebhook()` (menolak invoice untuk akun internal), `AdminService::setUserPlan()` /
+`createPayment()` / `setPaymentStatus()` (konsol admin tidak bisa menagih superadmin), dan `AlertService`/`RollupService`
+memakai paket efektif sehingga webhook alert serta retensi data mentah superadmin ikut unlimited.
+
+UI: `/app/billing` untuk superadmin menampilkan panel **Unlimited** (tanpa matriks paket, tanpa form pembayaran,
+tanpa kuota/grace), dan `/admin/users/{id}` menandai akun superadmin sebagai `unlimited` serta menyembunyikan
+form ubah paket selama hak superadmin aktif.
+
+### Verifikasi
+
+- Suite: **502 assertion, 502 lulus** (33 assertion baru di grup `unlimited`: paket efektif, kuota, batas domain,
+  nol pembayaran, penolakan changePlan/requestPlanChange/konsol admin, `publicPlans()`, gate laporan, kelas toolbar).
+- `python3 tools/journey-audit.py` → **0 kegagalan**, kini **FASE 11** menambah 13 pemeriksaan HTTP: panel unlimited,
+  tanpa form pembayaran, `GET /api/billing.php` (paket publik 3, kuota > Premium, Rp 0), blokir 403 untuk
+  `change_plan`/`submit_manual_payment`, 3 domain tambahan untuk superadmin, dan struktur toolbar laporan.
+- `cron/run.php --module=all` ok, `/healthz` 200, `check_schema.php` BERSIH.

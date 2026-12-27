@@ -59,11 +59,25 @@ $appName = SettingsService::appName();
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"><?= t('Starting plan') ?></label>
+                    <?php
+                    /** @var bool $trialEnabled */
+                    /** @var int $trialDays */
+                    $trialEnabled = (bool) ($trialEnabled ?? true);
+                    $trialDays = (int) ($trialDays ?? 14);
+                    $selectedPlan = $trialEnabled ? (string) ($plan ?? 'free') : 'free';
+                    ?>
                     <select name="plan" class="from-input">
-                        <option value="free" <?= ($plan ?? 'free') === 'free' ? 'selected' : '' ?>><?= t('Free — Rp0/mo (1 domain, 10,000 pv)') ?></option>
-                        <option value="starter" <?= ($plan ?? '') === 'starter' ? 'selected' : '' ?>><?= t('Starter 14-day trial — Rp25,000/mo (5 domains, 150,000 pv)') ?></option>
-                        <option value="premium" <?= ($plan ?? '') === 'premium' ? 'selected' : '' ?>><?= t('Premium 14-day trial — Rp100,000/mo (25 domains, 1,000,000 pv)') ?></option>
+                        <option value="free" <?= $selectedPlan === 'free' ? 'selected' : '' ?>><?= t('Free — Rp0/mo (1 domain, 10,000 pv)') ?></option>
+                        <?php if ($trialEnabled): ?>
+                            <option value="starter" <?= $selectedPlan === 'starter' ? 'selected' : '' ?>><?= t('Starter — :days-day free trial, then Rp25,000/mo (5 domains, 150,000 pv)', ['days' => $trialDays]) ?></option>
+                            <option value="premium" <?= $selectedPlan === 'premium' ? 'selected' : '' ?>><?= t('Premium — :days-day free trial, then Rp100,000/mo (25 domains, 1,000,000 pv)', ['days' => $trialDays]) ?></option>
+                        <?php endif; ?>
                     </select>
+                    <p class="mt-1 text-[11px] text-slate-400">
+                        <?= $trialEnabled
+                            ? t('The free trial can be used once per account; after it ends, paid plans need a verified payment.')
+                            : t('The free trial is disabled by the operator — paid plans activate after the payment is verified.') ?>
+                    </p>
                 </div>
                 <button type="submit" class="from-btn-primary w-full py-2.5"><?= t('Sign up & create workspace') ?></button>
             </form>

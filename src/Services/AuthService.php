@@ -23,24 +23,28 @@ final class AuthService
         $email = strtolower(trim($email));
 
         if (mb_strlen($name) < 2 || mb_strlen($name) > 120) {
-            return ['ok' => false, 'error' => 'Nama harus antara 2 hingga 120 karakter.'];
+            return ['ok' => false, 'error' => I18n::t('Your name must be between 2 and 120 characters.')];
         }
         if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 191) {
-            return ['ok' => false, 'error' => 'Alamat email tidak valid.'];
+            return ['ok' => false, 'error' => I18n::t('That email address is not valid.')];
         }
         if (strlen($password) < 8) {
-            return ['ok' => false, 'error' => 'Password minimal 8 karakter.'];
+            return ['ok' => false, 'error' => I18n::t('Password must be at least 8 characters.')];
         }
 
         $exists = Database::fetchOne('SELECT id FROM users WHERE email = ?', [$email]);
         if ($exists !== null) {
-            return ['ok' => false, 'error' => 'Email sudah terdaftar. Silakan masuk atau gunakan reset password.'];
+            return ['ok' => false, 'error' => I18n::t('That email is already registered. Sign in or use password reset.')];
         }
 
         $now = Database::nowUtc();
         $requireVerification = (string) SettingsService::get('email.require_verification', '0') === '1';
         $hash = password_hash($password, defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_BCRYPT);
         $validStart = in_array($startPlan, ['free', 'starter', 'premium'], true) ? $startPlan : 'free';
+        if ($validStart !== 'free' && (string) SettingsService::get('billing.trial_enabled', '1') !== '1') {
+            // Uji coba paket berbayar dimatikan operator -> mulai dari Free.
+            $validStart = 'free';
+        }
         $subStatus = $validStart === 'free' ? 'active' : 'trial';
 
         Database::execute(
@@ -49,7 +53,12 @@ final class AuthService
             [$name, $email, $hash, $validStart, $validStart === 'free' ? 'none' : 'weekly', $requireVerification ? null : $now, $now, $now]
         );
         $userId = Database::lastInsertId();
-        SubscriptionService::changePlan($userId, $validStart, $subStatus);
+        // Memilih paket berbayar saat mendaftar = memakai uji coba gratis sekali pakai.
+        $trialDays = $validStart === 'free' ? null : SubscriptionService::trialDays();
+        SubscriptionService::changePlan($userId, $validStart, $subStatus, null, $trialDays);
+        if ($validStart !== 'free') {
+            Database::execute('UPDATE users SET trial_used_at = ?, updated_at = ? WHERE id = ?', [$now, $now, $userId]);
+        }
 
         // Accept pending team invitations for this email
         self::linkPendingTeamInvites($userId, $email);
@@ -74,21 +83,21 @@ final class AuthService
         $email = strtolower(trim($email));
         $rate = RateLimiter::attempt('login', $email . '|' . self::safeIp(), 10, 900);
         if (!$rate['allowed']) {
-            return ['ok' => false, 'error' => 'Terlalu banyak percobaan login. Coba lagi dalam ' . ceil($rate['retry_after'] / 60) . ' menit.'];
+            return ['ok' => false, 'error' => I18n::t('Too many sign-in attempts. Try again in :minutes minutes.', ['minutes' => (int) ceil($rate['retry_after'] / 60)])];
         }
 
         $user = Database::fetchOne('SELECT * FROM users WHERE email = ?', [$email]);
         if ($user === null || !password_verify($password, (string) $user['password_hash'])) {
             AuditLogger::log($user !== null ? (int) $user['id'] : null, 'user.login_failed', ['email' => $email]);
-            return ['ok' => false, 'error' => 'Email atau password tidak sesuai.'];
+            return ['ok' => false, 'error' => I18n::t('Incorrect email or password.')];
         }
         if ($user['status'] !== 'active') {
-            return ['ok' => false, 'error' => 'Akun Anda sedang dinonaktifkan. Hubungi dukungan.'];
+            return ['ok' => false, 'error' => I18n::t('Your account is suspended. Contact support.')];
         }
 
         $userId = (int) $user['id'];
         if ((string) SettingsService::get('email.require_verification', '0') === '1' && empty($user['email_verified_at'])) {
-            return ['ok' => false, 'error' => 'Email belum diverifikasi. Cek kotak masuk untuk tautan verifikasi.', 'needs_verification' => true];
+            return ['ok' => false, 'error' => I18n::t('Your email is not verified yet. Check your inbox for the verification link.'), 'needs_verification' => true];
         }
 
         if ((int) ($user['totp_enabled'] ?? 0) === 1) {
@@ -318,7 +327,7 @@ final class AuthService
     public static function resetPassword(string $token, string $newPassword): array
     {
         if (strlen($newPassword) < 8) {
-            return ['ok' => false, 'error' => 'Password baru minimal 8 karakter.'];
+            return ['ok' => false, 'error' => I18n::t('The new password must be at least 8 characters.')];
         }
         $tokenHash = hash('sha256', trim($token));
         $now = Database::nowUtc();
@@ -327,7 +336,7 @@ final class AuthService
             [$tokenHash, $now]
         );
         if ($row === null) {
-            return ['ok' => false, 'error' => 'Token reset password tidak valid atau sudah kedaluwarsa.'];
+            return ['ok' => false, 'error' => I18n::t('The password reset token is invalid or has expired.')];
         }
 
         $hash = password_hash($newPassword, defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_BCRYPT);
@@ -344,11 +353,11 @@ final class AuthService
     public static function changePassword(int $userId, string $currentPassword, string $newPassword): array
     {
         if (strlen($newPassword) < 8) {
-            return ['ok' => false, 'error' => 'Password baru minimal 8 karakter.'];
+            return ['ok' => false, 'error' => I18n::t('The new password must be at least 8 characters.')];
         }
         $user = Database::fetchOne('SELECT id, password_hash FROM users WHERE id = ?', [$userId]);
         if ($user === null || !password_verify($currentPassword, (string) $user['password_hash'])) {
-            return ['ok' => false, 'error' => 'Password saat ini tidak sesuai.'];
+            return ['ok' => false, 'error' => I18n::t('The current password is incorrect.')];
         }
         $now = Database::nowUtc();
         $hash = password_hash($newPassword, defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_BCRYPT);
@@ -365,10 +374,10 @@ final class AuthService
     {
         $user = Database::fetchOne('SELECT id, name, email, email_verified_at FROM users WHERE id = ?', [$userId]);
         if ($user === null) {
-            return ['ok' => false, 'error' => 'Pengguna tidak ditemukan.'];
+            return ['ok' => false, 'error' => I18n::t('User not found.')];
         }
         if (!empty($user['email_verified_at'])) {
-            return ['ok' => false, 'error' => 'Email sudah terverifikasi.'];
+            return ['ok' => false, 'error' => I18n::t('This email is already verified.')];
         }
         $token = bin2hex(random_bytes(32));
         $now = Database::nowUtc();
@@ -398,14 +407,14 @@ final class AuthService
     {
         $token = trim($token);
         if ($token === '') {
-            return ['ok' => false, 'error' => 'Token verifikasi kosong.'];
+            return ['ok' => false, 'error' => I18n::t('The verification token is missing.')];
         }
         $row = Database::fetchOne(
             'SELECT id, user_id FROM email_verifications WHERE token_hash = ? AND used_at IS NULL AND expires_at >= ?',
             [hash('sha256', $token), Database::nowUtc()]
         );
         if ($row === null) {
-            return ['ok' => false, 'error' => 'Tautan verifikasi tidak valid atau sudah kedaluwarsa.'];
+            return ['ok' => false, 'error' => I18n::t('The verification link is invalid or has expired.')];
         }
         $now = Database::nowUtc();
         Database::execute('UPDATE users SET email_verified_at = ?, updated_at = ? WHERE id = ?', [$now, $now, (int) $row['user_id']]);
@@ -427,10 +436,10 @@ final class AuthService
     {
         $user = Database::fetchOne('SELECT id, email, totp_enabled FROM users WHERE id = ?', [$userId]);
         if ($user === null) {
-            return ['ok' => false, 'error' => 'Pengguna tidak ditemukan.'];
+            return ['ok' => false, 'error' => I18n::t('User not found.')];
         }
         if ((int) ($user['totp_enabled'] ?? 0) === 1) {
-            return ['ok' => false, 'error' => '2FA sudah aktif. Nonaktifkan dulu untuk membuat secret baru.'];
+            return ['ok' => false, 'error' => I18n::t('2FA is already enabled. Disable it first to create a new secret.')];
         }
         $secret = TotpService::generateSecret();
         Database::execute('UPDATE users SET totp_secret = ?, totp_enabled = 0, updated_at = ? WHERE id = ?', [TotpService::encryptSecret($secret), Database::nowUtc(), $userId]);
@@ -447,10 +456,10 @@ final class AuthService
         $stored = Database::fetchValue('SELECT totp_secret FROM users WHERE id = ?', [$userId]);
         $secret = TotpService::decryptSecret($stored !== null ? (string) $stored : null);
         if ($secret === null) {
-            return ['ok' => false, 'error' => 'Secret 2FA belum dibuat.'];
+            return ['ok' => false, 'error' => I18n::t('No 2FA secret has been generated yet.')];
         }
         if (!TotpService::verify($secret, $code)) {
-            return ['ok' => false, 'error' => 'Kode 2FA tidak valid atau sudah kedaluwarsa.'];
+            return ['ok' => false, 'error' => I18n::t('The 2FA code is invalid or has expired.')];
         }
         Database::execute('UPDATE users SET totp_enabled = 1, updated_at = ? WHERE id = ?', [Database::nowUtc(), $userId]);
         AuditLogger::log($userId, 'user.totp_enabled');
@@ -462,11 +471,11 @@ final class AuthService
     {
         $row = Database::fetchOne('SELECT totp_secret, totp_enabled FROM users WHERE id = ?', [$userId]);
         if ($row === null || (int) $row['totp_enabled'] !== 1) {
-            return ['ok' => false, 'error' => '2FA belum aktif.'];
+            return ['ok' => false, 'error' => I18n::t('2FA is not enabled yet.')];
         }
         $secret = TotpService::decryptSecret((string) $row['totp_secret']);
         if ($secret === null || !TotpService::verify($secret, $code)) {
-            return ['ok' => false, 'error' => 'Kode 2FA tidak valid.'];
+            return ['ok' => false, 'error' => I18n::t('The 2FA code is invalid.')];
         }
         Database::execute('UPDATE users SET totp_enabled = 0, totp_secret = NULL, updated_at = ? WHERE id = ?', [Database::nowUtc(), $userId]);
         AuditLogger::log($userId, 'user.totp_disabled');
@@ -477,19 +486,19 @@ final class AuthService
     public static function completeTotpLogin(string $code): array
     {
         if (session_status() !== PHP_SESSION_ACTIVE) {
-            return ['ok' => false, 'error' => 'Sesi tidak aktif.'];
+            return ['ok' => false, 'error' => I18n::t('There is no active session.')];
         }
         $userId = (int) ($_SESSION['totp_pending_id'] ?? 0);
         $until = (int) ($_SESSION['totp_pending_until'] ?? 0);
         if ($userId <= 0 || $until < time()) {
             unset($_SESSION['totp_pending_id'], $_SESSION['totp_pending_until']);
-            return ['ok' => false, 'error' => 'Sesi verifikasi 2FA kedaluwarsa. Silakan masuk ulang.'];
+            return ['ok' => false, 'error' => I18n::t('The 2FA verification session has expired. Please sign in again.')];
         }
         $stored = Database::fetchValue('SELECT totp_secret FROM users WHERE id = ?', [$userId]);
         $secret = TotpService::decryptSecret($stored !== null ? (string) $stored : null);
         if ($secret === null || !TotpService::verify($secret, $code)) {
             AuditLogger::log($userId, 'user.totp_failed');
-            return ['ok' => false, 'error' => 'Kode 2FA tidak valid.'];
+            return ['ok' => false, 'error' => I18n::t('The 2FA code is invalid.')];
         }
         unset($_SESSION['totp_pending_id'], $_SESSION['totp_pending_until']);
         $user = Database::fetchOne('SELECT email FROM users WHERE id = ?', [$userId]);
