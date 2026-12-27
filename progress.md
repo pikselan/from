@@ -490,3 +490,56 @@ pembayaran → subscription`). Satu kali jalan: **62 langkah**, semua PASS setel
   pesan auth terlokalisasi, label ukuran snippet dinamis); `check_schema.php` BERSIH.
 - `node --check public/t.js` lulus; probe Node dengan stub DOM membuktikan path `/blog/post-1` utuh,
   3 observer RUM terdaftar, vitals `ttfb/lcp/cls` terkirim, dan popstate tidak lagi melempar error.
+
+---
+
+## Fase 15 — Toolbar laporan & paket internal superadmin
+
+### 1. Tombol *Download JPG* menabrak dropdown tahun di `/app/reports`
+
+Penyebabnya bukan margin, melainkan lebar: `.from-input` memberi `width:100%` dan kedua `<select>`
+memakai `flex-1 … sm:flex-none`. Di layar ≥640px `flex:none` membuang `flex-basis:0` sehingga
+`width:100%` kembali berlaku — tiap select meminta 100% lebar form, form membengkak keluar kotak
+toolbar, dan luapannya menimpa tombol *Download JPG*/*Print* yang sudah wrap ke baris berikutnya.
+
+Perbaikan di `src/Views/dashboard/reports.php`:
+
+- select bulan & tahun: `sm:w-auto sm:flex-none` (lebar intrinsik sejak 640px, `width:100%` hanya di mobile),
+- semua kontrol toolbar memakai `h-9` sehingga satu baris rata dan tidak pernah bertumpuk walau label panjang,
+- tombol `whitespace-nowrap shrink-0` (label "Download JPG (A4 portrait)" tidak lagi pecah dua baris),
+- wrapper `items-center` (bukan `items-end`) agar tinggi seragam benar-benar sejajar.
+
+### 2. Superadmin: tanpa billing bulanan, tanpa batas resource
+
+Ditambahkan paket internal **`unlimited`** di `config/config.php` (`internal_plans => ['unlimited']`) dengan
+nilai di atas Premium: 100.000 domain, 1.000.000.000 pageview/bulan, retensi 3.650 hari (data mentah 365 hari),
+semua dimensi + custom events, ekspor CSV/`.xlsx`, API key, 100 seat tim, 1.000 share link, webhook alert,
+audit SEO/keamanan & uptime, digest harian.
+
+Resolusi paket terpusat di `SubscriptionService`:
+
+- `planForUserRow()` / `planForUserId()` → superadmin (`users.is_admin = 1`) selalu `unlimited`,
+- `isUnlimitedPlan()`, `isAdminUser()`, `publicPlans()` (menyembunyikan paket internal dari UI/API),
+- `ensureUserBilling()` menyajikan langganan `active`, nominal **Rp 0**, tanpa kedaluwarsa, dan kuota paket unlimited
+  **tanpa menulis ulang** baris `subscriptions` tenant — mencabut hak superadmin otomatis mengembalikan paket aslinya,
+- `checkCollectorQuota()` & `recordUsage()` short-circuit: tidak ada grace period, pause ingestion, atau notifikasi kuota 80%/100%,
+- `changePlan()`/`requestPlanChange()` menolak akun superadmin dan menolak pemilihan paket `unlimited` oleh tenant,
+- cron `processExpiredSubscriptions()` tidak pernah menurunkan superadmin ke Free.
+
+Guard billing lain: `public/api/billing.php` (403 untuk semua aksi tulis superadmin + `plans` hanya paket publik),
+`BillingService::processBillingWebhook()` (menolak invoice untuk akun internal), `AdminService::setUserPlan()` /
+`createPayment()` / `setPaymentStatus()` (konsol admin tidak bisa menagih superadmin), dan `AlertService`/`RollupService`
+memakai paket efektif sehingga webhook alert serta retensi data mentah superadmin ikut unlimited.
+
+UI: `/app/billing` untuk superadmin menampilkan panel **Unlimited** (tanpa matriks paket, tanpa form pembayaran,
+tanpa kuota/grace), dan `/admin/users/{id}` menandai akun superadmin sebagai `unlimited` serta menyembunyikan
+form ubah paket selama hak superadmin aktif.
+
+### Verifikasi
+
+- Suite: **502 assertion, 502 lulus** (33 assertion baru di grup `unlimited`: paket efektif, kuota, batas domain,
+  nol pembayaran, penolakan changePlan/requestPlanChange/konsol admin, `publicPlans()`, gate laporan, kelas toolbar).
+- `python3 tools/journey-audit.py` → **0 kegagalan**, kini **FASE 11** menambah 13 pemeriksaan HTTP: panel unlimited,
+  tanpa form pembayaran, `GET /api/billing.php` (paket publik 3, kuota > Premium, Rp 0), blokir 403 untuk
+  `change_plan`/`submit_manual_payment`, 3 domain tambahan untuk superadmin, dan struktur toolbar laporan.
+- `cron/run.php --module=all` ok, `/healthz` 200, `check_schema.php` BERSIH.

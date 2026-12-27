@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace From\Services;
 
 use From\Core\Cache;
-use From\Core\Config;
 use From\Core\Database;
 use From\Core\Logger;
 use From\Core\RateLimiter;
@@ -140,8 +139,7 @@ final class RollupService
         foreach ($sites as $site) {
             $siteId = (int) $site['id'];
             $ownerId = (int) $site['user_id'];
-            $user = Database::fetchOne('SELECT plan_code FROM users WHERE id = ?', [$ownerId]);
-            $plan = Config::plan((string) ($user['plan_code'] ?? 'free'));
+            $plan = SubscriptionService::planForUserId($ownerId);
 
             $rawDays = max(7, (int) ($plan['raw_retention_days'] ?? 7));
             $rollupDays = max(14, (int) ($plan['retention_days'] ?? 14));

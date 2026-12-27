@@ -433,6 +433,55 @@ check('halaman billing versi Indonesia tampil', code == 200 and 'Cara aktivasi p
 
 print()
 print('=' * 78)
+print('FASE 11 — PAKET INTERNAL SUPERADMIN & TOOLBAR LAPORAN')
+print('=' * 78)
+# Superadmin: tanpa tagihan bulanan, tanpa batas resource (lebih dari Premium).
+code, html, _ = admin.get('/app/billing')
+check('superadmin melihat panel Unlimited (bukan matriks paket)',
+      code == 200 and 'Superadmin access' in html and 'Subscription plans' not in html, code)
+check('halaman billing superadmin tanpa form pembayaran',
+      'Manual payment confirmation' not in html and 'Request Premium upgrade' not in html, 'form pembayaran masih tampil')
+
+code, body, _ = admin.get('/api/billing.php')
+j = jload(body)
+billing = j.get('billing', {})
+check('paket efektif superadmin = unlimited', billing.get('plan', {}).get('code') == 'unlimited', billing.get('plan', {}).get('code'))
+check('langganan superadmin Rp 0 dan tidak pernah expired',
+      int(billing.get('subscription', {}).get('amount_idr', -1)) == 0 and billing.get('subscription', {}).get('status') == 'active',
+      billing.get('subscription'))
+check('kuota superadmin melebihi Premium (1 M pageview)',
+      int(billing.get('usage', {}).get('quota_limit', 0)) > 1000000, billing.get('usage', {}).get('quota_limit'))
+check('paket unlimited tidak dijual ke tenant', set(j.get('plans', {}).keys()) == {'free', 'starter', 'premium'}, list(j.get('plans', {}).keys()))
+
+acsrf = js_csrf(html)
+code, body, _ = admin.post('/api/billing.php', json_body={'action': 'change_plan', 'plan_code': 'premium'}, csrf=acsrf)
+check('superadmin diblokir dari perubahan paket/aktivasi (403)', code == 403, (code, jload(body)))
+code, body, _ = admin.post('/api/billing.php', json_body={'action': 'submit_manual_payment', 'plan_code': 'premium'}, csrf=acsrf)
+check('superadmin diblokir dari pembayaran manual (403)', code == 403, (code, jload(body)))
+
+created = 0
+for n in range(3):
+    code, body, _ = admin.post('/api/sites.php', json_body={'action': 'create', 'domain': f'admin-unlimited-{n}-{int(time.time())}.example.test'}, csrf=acsrf)
+    if code in (200, 201):
+        created += 1
+check('superadmin bisa menambah banyak domain (batas Free 1 domain dilewati)', created == 3, f'{created}/3 domain dibuat')
+
+code, html, _ = admin.get('/app/sites')
+check('halaman domain superadmin menampilkan paket Unlimited', code == 200 and 'Unlimited' in html, code)
+
+# Tenant biasa tetap memakai paket berbayar normal.
+code, body, _ = member.post('/api/billing.php', json_body={'action': 'change_plan', 'plan_code': 'unlimited'}, csrf=csrf)
+check('tenant tidak bisa memilih paket unlimited', code == 400, (code, jload(body)))
+
+# Toolbar laporan: select bulan/tahun tidak boleh melebar 100% (menabrak tombol JPG).
+code, html, _ = member.get('/app/reports')
+check('toolbar laporan: select bulan/tahun memakai lebar intrinsik',
+      code == 200 and html.count('sm:w-auto sm:flex-none') == 2, html.count('sm:w-auto sm:flex-none'))
+check('toolbar laporan: tombol JPG & Print memakai tinggi seragam (h-9)',
+      'id="exportJpgBtn" class="from-btn-primary h-9' in html and 'id="printBtn" class="from-btn-secondary h-9' in html, 'kelas h-9 hilang')
+
+print()
+print('=' * 78)
 print('RINGKASAN')
 print('=' * 78)
 print(f'Total kegagalan: {len(fails)}')

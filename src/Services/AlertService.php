@@ -61,14 +61,14 @@ final class AlertService
     public static function sendWebhook(int $ownerUserId, string $eventName, array $payload, bool $allowPrivateForTests = false): array
     {
         $user = Database::fetchOne(
-            'SELECT id, plan_code, webhook_url_enc, webhook_secret_enc FROM users WHERE id = ?',
+            'SELECT id, plan_code, is_admin, webhook_url_enc, webhook_secret_enc FROM users WHERE id = ?',
             [$ownerUserId]
         );
         if ($user === null) {
             return ['sent' => false, 'status_code' => 0, 'error' => 'User not found'];
         }
 
-        $plan = Config::plan((string) $user['plan_code']);
+        $plan = SubscriptionService::planForUserRow($user);
         if (empty($plan['webhook_alerts'])) {
             return ['sent' => false, 'status_code' => 0, 'error' => 'Webhook alerts require Premium plan'];
         }
@@ -150,11 +150,11 @@ final class AlertService
     public static function notifySslExpiryIfNeeded(int $ownerUserId, array $site, int $daysRemaining): bool
     {
         $warnDays = (int) Config::get('monitoring.ssl_expiry_warn_days', 14);
-        $user = Database::fetchOne('SELECT id, name, email, plan_code FROM users WHERE id = ?', [$ownerUserId]);
+        $user = Database::fetchOne('SELECT id, name, email, plan_code, is_admin FROM users WHERE id = ?', [$ownerUserId]);
         if ($user === null) {
             return false;
         }
-        $plan = Config::plan((string) $user['plan_code']);
+        $plan = SubscriptionService::planForUserRow($user);
         if (empty($plan['ssl_expiry_alert'])) {
             return false;
         }

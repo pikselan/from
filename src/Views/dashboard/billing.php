@@ -17,7 +17,7 @@ use From\Core\Security;
 
 $ownerId = (int) ($user['tenant_owner_id'] ?? $user['id']);
 $csrfToken = Security::csrfToken();
-$allPlans = Config::plans();
+$allPlans = \From\Services\SubscriptionService::publicPlans();
 $currentPlanCode = (string) ($plan['code'] ?? 'free');
 $subStatus = (string) ($subscription['status'] ?? 'active');
 $renewalDate = (string) ($subscription['current_period_end'] ?? '-');
@@ -66,7 +66,71 @@ foreach ($payments as $payRow) {
 }
 
 $idr = static fn(int $n): string => $n === 0 ? 'Rp 0' : 'Rp ' . number_format($n, 0, ',', '.');
+
+// Superadmin memakai paket internal "unlimited": tidak ada tagihan bulanan, invoice,
+// pembayaran, uji coba, atau batas resource — jadi seluruh UI billing tenant tidak
+// relevan dan diganti ringkasan berikut.
+$isUnlimitedPlan = \From\Services\SubscriptionService::isUnlimitedPlan($plan);
 ?>
+<?php if ($isUnlimitedPlan): ?>
+    <div class="mb-5">
+        <h1 class="text-lg font-bold text-slate-900 dark:text-white"><?= t('Billing') ?></h1>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400"><?= t('Superadmin access — no monthly billing, no resource limits.') ?></p>
+    </div>
+
+    <div class="from-card mb-5 space-y-2 p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-medium text-slate-500 dark:text-slate-400"><?= t('Current plan') ?></span>
+            <span class="from-badge bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-300 uppercase">superadmin</span>
+        </div>
+        <div class="text-2xl font-bold text-slate-900 dark:text-white"><?= Security::e((string) $plan['name']) ?></div>
+        <p class="text-[11px] font-semibold uppercase tracking-wide text-emerald-600 dark:text-emerald-400"><?= Security::e((string) ($plan['tagline'] ?? '')) ?></p>
+        <p class="text-xs text-slate-500 dark:text-slate-400">
+            <?= t('This account is never billed: no invoice, no payment reminder, no plan expiry. Every limit is lifted.') ?>
+        </p>
+    </div>
+
+    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <?php
+        $unlimitedFacts = [
+            [t('Active domains'), number_format((int) $plan['max_domains'])],
+            [t('Pageviews per month'), number_format((int) $plan['monthly_pageviews'])],
+            [t('Data retention'), (int) $plan['retention_days'] . ' ' . t('days')],
+            [t('Raw data retention'), (int) $plan['raw_retention_days'] . ' ' . t('days')],
+        ];
+        foreach ($unlimitedFacts as $fact): ?>
+            <div class="from-card px-4 py-3">
+                <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500"><?= Security::e($fact[0]) ?></div>
+                <div class="mt-0.5 text-base font-bold tabular-nums text-slate-900 dark:text-white"><?= Security::e($fact[1]) ?></div>
+            </div>
+        <?php endforeach; ?>
+    </div>
+
+    <div class="from-card mt-5 p-5">
+        <h2 class="text-sm font-bold text-slate-900 dark:text-white"><?= t('Included without limits') ?></h2>
+        <div class="mt-2 grid gap-1.5 text-xs text-slate-600 dark:text-slate-300 sm:grid-cols-2 lg:grid-cols-3">
+            <?php
+            $included = [
+                t('CSV & .xlsx export'),
+                t('Read-only API keys'),
+                t('Team members'),
+                t('Read-only share links'),
+                t('Webhook alerts + SSL expiry warnings'),
+                t('City data + custom events'),
+                t('Scheduled SEO & security audits'),
+                t('Hourly uptime checks'),
+                t('Retention beyond Premium'),
+            ];
+            foreach ($included as $item): ?>
+                <div>&check; <?= Security::e($item) ?></div>
+            <?php endforeach; ?>
+        </div>
+        <p class="mt-3 text-[11px] text-slate-400 dark:text-slate-500">
+            <?= t('Superadmin plans are managed in the admin console; this account never receives a monthly invoice.') ?>
+        </p>
+    </div>
+    <?php return; ?>
+<?php endif; ?>
 
 <!-- Grace Period / Paused Status Banner -->
 <?php if ($quotaStatus === 'grace' || $quotaStatus === 'paused'): ?>

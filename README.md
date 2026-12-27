@@ -30,7 +30,7 @@ Seluruh teks brand bersumber dari satu tempat: **`src/Core/Brand.php`**.
 
 **Microcopy** (`Brand::MICROCOPY`): empty state *From zero to insight — add your first domain to start monitoring.* · kondisi sehat *Everything looks healthy. From checks to peace of mind.* · ekspor *From daily logs to ready-to-share reports.*
 
-**Tagline paket** (`config/config.php`): Free *Start From the essentials.* · Starter *Grow From data to decisions.* · Premium *Scale From monitoring to full visibility.*
+**Tagline paket** (`config/config.php`): Free *Start From the essentials.* · Starter *Grow From data to decisions.* · Premium *Scale From monitoring to full visibility.* · Unlimited *(internal, superadmin — no monthly billing, no resource limits; tidak dijual dan tidak tampil di halaman billing).*
 
 Judul tab memakai format `{Halaman} · From — Web Analytics & Monitoring` lewat `Brand::title()`. Admin dapat menimpa nama, tagline, dan meta description di **`/admin/settings` → grup Branding** (`branding.app_name`, `branding.tagline`, `branding.meta_description`).
 
@@ -69,6 +69,7 @@ Judul tab memakai format `{Halaman} · From — Web Analytics & Monitoring` lewa
    - **Aktivasi paket bergerbang (`SubscriptionService::requestPlanChange`):** tombol paket di `/app/billing` tidak pernah lagi mengaktifkan paket berbayar secara langsung. Turun paket (termasuk ke Free) berlaku seketika; naik paket/perpanjangan hanya aktif lewat `payment_logs` yang **diverifikasi admin** atau **webhook gateway**. Status langganan tidak pernah dibaca dari klien, dan tenant tidak lagi punya aksi `verify_payment` (hanya admin di `/admin/payments`).
    - **Uji coba sekali pakai:** setiap akun punya tepat satu trial paket berbayar (`users.trial_used_at`, durasi `BILLING_TRIAL_DAYS`, default 14 hari, maks 30). Masa trial tidak bisa dipakai untuk "pindah" ke paket berbayar lain secara gratis — pindah paket saat trial tetap butuh pembayaran, sedangkan batal ke Free tetap instan.
    - **Saklar operator:** grup konfigurasi **Billing & plans** di `/admin/settings` menyediakan `billing.self_service_upgrade` (default **off**) untuk demo/instalasi internal yang memang ingin peralihan paket instan, dan `billing.trial_enabled` untuk mematikan uji coba gratis.
+   - **Paket internal `unlimited` (superadmin):** akun dengan `users.is_admin = 1` selalu memakai paket internal `unlimited` — **tanpa tagihan bulanan** (tanpa invoice, pengingat pembayaran, uji coba, atau kedaluwarsa) dan **tanpa batas resource**: 100.000 domain, 1 M pageview/bulan, retensi data 10 tahun (data mentah 1 tahun), semua dimensi, ekspor CSV/`.xlsx`, API key, anggota tim, share link, webhook alert, serta audit SEO/keamanan & uptime. Paket ini tidak pernah dijual: `SubscriptionService::publicPlans()` menyembunyikannya dari `/app/billing` dan `GET /api/billing.php`, dan seluruh aksi billing (`change_plan`, `submit_manual_payment`, webhook gateway, konsol admin) menolak akun superadmin dengan pesan yang jelas. Hak superadmin bisa dicabut kapan saja; paket tersimpan tenant tidak diubah sehingga akun kembali ke paket aslinya.
    - **Konfigurasi pembayaran lewat antarmuka:** rekening bank, nama pemilik, QRIS, instruksi transfer, merchant ID, API key gateway & webhook secret (terenkripsi), serta saklar `payment.enabled` dan `payment.auto_activate_on_paid`. Admin dapat mencatat pembayaran manual, menandai lunas (otomatis mengaktifkan paket), pending, atau gagal.
 
 5. **Panel Superadmin (`/admin`) — Back-Office Operator**
@@ -284,7 +285,7 @@ php scripts/make_admin.php owner@domain.com --revoke # cabut hak superadmin
 
 - **Tangguhkan akun** → login ditolak, sesi aktif berikutnya gugur, seluruh API key read-only dicabut, dan jejak `admin.user_status_changed` tercatat.
 - **Kunci domain** → collector membalas `403 SITE_LOCKED`, cron uptime & audit melewati domain tersebut, dashboard menandainya `[Terkunci]`.
-- **Ubah paket** → `users.plan_code` dan `subscriptions` berubah bersamaan lewat `SubscriptionService::changePlan()` (aturan downgrade/arsip domain tetap berlaku). Ini satu-satunya jalur aktivasi selain verifikasi pembayaran/webhook.
+- **Ubah paket** → `users.plan_code` dan `subscriptions` berubah bersamaan lewat `SubscriptionService::changePlan()` (aturan downgrade/arsip domain tetap berlaku). Ini satu-satunya jalur aktivasi selain verifikasi pembayaran/webhook. Akun **superadmin ditolak**: paketnya selalu `unlimited` dan tidak pernah ditagih.
 - **Verifikasi pembayaran** → menandai `payment_logs.status = paid` lalu mengaktifkan paket bila `payment.auto_activate_on_paid` aktif (audit `admin.payment_status_changed`).
 - **Beri/cabut superadmin** → flag `is_admin` berubah + audit `admin.granted` / `admin.revoked`.
 
@@ -311,7 +312,7 @@ pada instalasi lama lewat `src/Core/Migrations.php` (penanda versi di `storage/c
 | Aksi | Endpoint / tombol | Hasil |
 | --- | --- | --- |
 | Ganti periode | `GET /app/reports?year=YYYY&month=M` | Semua blok dihitung ulang untuk bulan tersebut (UTC) |
-| **Unduh JPG** | tombol di toolbar | Satu lembar A4 landscape dirender dari `/app/reports/export`, dirasterisasi di browser menjadi JPEG 2× (siap dicetak/dikirim) |
+| **Unduh JPG** | tombol di toolbar | Satu lembar A4 **portrait** dirender dari `/app/reports/export`, dirasterisasi di browser menjadi JPEG 2× (siap dicetak/dikirim) |
 | Unduh SVG | `GET /app/reports/export?year&month&format=svg&dl=1` | Vektor asli (bisa diedit di Inkscape/Illustrator) |
 | Cetak | tombol *Cetak* | `window.print()` + `@media print`: sidebar, header, dan toolbar disembunyikan, grid menjadi 3 kolom, `@page A4 portrait` |
 

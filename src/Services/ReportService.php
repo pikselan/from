@@ -37,6 +37,8 @@ final class ReportService
         $end = $startDt->modify('+1 month')->format('Y-m-d H:i:s');
         $daysInMonth = (int) $startDt->format('t');
 
+        // Pemanggil mengirim kode paket efektif (superadmin = "unlimited"), jadi retensi
+        // dan gate fitur selalu mengikuti paket yang benar-benar berlaku.
         $plan = Config::plan($planCode);
         $retentionDays = (int) ($plan['raw_retention_days'] ?? 0);
         $planGates = [

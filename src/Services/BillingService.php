@@ -266,6 +266,12 @@ final class BillingService
         }
         $targetUserId = (int) $user['id'];
 
+        // Superadmin tidak pernah ditagih: webhook tidak boleh membuat invoice/paket
+        // berbayar untuk akun internal (paket efektifnya selalu unlimited).
+        if ((int) ($user['is_admin'] ?? 0) === 1 || SubscriptionService::isAdminUser($targetUserId)) {
+            throw new \InvalidArgumentException(I18n::t('Superadmin accounts always use the unlimited plan and are never billed.'));
+        }
+
         $planCode = strtolower(trim((string) ($body['plan_code'] ?? $body['plan'] ?? $user['plan_code'])));
         if (!isset(Config::plans()[$planCode])) {
             throw new \InvalidArgumentException(I18n::t('Invalid plan code: ') . $planCode);

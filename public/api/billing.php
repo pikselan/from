@@ -34,7 +34,8 @@ try {
         );
         Response::json([
             'billing' => $billing,
-            'plans' => Config::plans(),
+            // Paket internal (superadmin `unlimited`) tidak pernah ditawarkan ke tenant.
+            'plans' => SubscriptionService::publicPlans(),
             'sites' => $sites,
             'payments' => $payments,
         ]);
@@ -47,6 +48,16 @@ try {
     $body = Response::requestBody();
     Security::requireCsrf(isset($body['_csrf']) ? (string) $body['_csrf'] : null);
     $action = (string) ($body['action'] ?? '');
+
+    // Akun superadmin selalu memakai paket internal unlimited: tanpa tagihan bulanan,
+    // tanpa invoice, tanpa pembayaran, tanpa uji coba.
+    if (SubscriptionService::isAdminUser($ownerId)) {
+        Response::error(
+            'FORBIDDEN',
+            \From\Core\I18n::t('Superadmin accounts always use the unlimited plan and are never billed.'),
+            403
+        );
+    }
 
     switch ($action) {
         case 'change_plan':

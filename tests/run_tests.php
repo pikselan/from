@@ -1036,6 +1036,114 @@ if ($shouldRun('admin')) {
 }
 
 // ---------------------------------------------------------------------------
+// 10b. Paket internal superadmin: tanpa tagihan bulanan, tanpa batas resource
+// ---------------------------------------------------------------------------
+if ($shouldRun('unlimited') || $shouldRun('admin')) {
+    $suite->startGroup('unlimited');
+
+    $staffReg = AuthService::register('Staff Unlimited', 'staff.unlimited@example.test', 'SecretFrom2026!', 'free');
+    $staffId = (int) ($staffReg['user_id'] ?? 0);
+    $suite->assertSame('unlimited: promote fixture ke superadmin', ['ok' => true], AdminService::setUserAdmin($staffId, $staffId, true));
+
+    $staffPlan = SubscriptionService::planForUserId($staffId);
+    $suite->assertSame('unlimited: superadmin memakai paket unlimited', 'unlimited', (string) $staffPlan['code']);
+    $suite->assertTrue('unlimited: paket ditandai unlimited', SubscriptionService::isUnlimitedPlan($staffPlan));
+    $suite->assertSame('unlimited: tagihan bulanan nol', 0, (int) $staffPlan['price_idr']);
+    $suite->assertTrue('unlimited: batas domain jauh di atas Premium', (int) $staffPlan['max_domains'] > (int) Config::plan('premium')['max_domains'], $staffPlan['max_domains']);
+    $suite->assertTrue('unlimited: kuota pageview jauh di atas Premium', (int) $staffPlan['monthly_pageviews'] > (int) Config::plan('premium')['monthly_pageviews'], $staffPlan['monthly_pageviews']);
+    $suite->assertTrue('unlimited: retensi data lebih panjang dari Premium', (int) $staffPlan['retention_days'] > (int) Config::plan('premium')['retention_days'], $staffPlan['retention_days']);
+
+    $staffBilling = SubscriptionService::ensureUserBilling($staffId);
+    $suite->assertSame('unlimited: paket efektif di billing adalah unlimited', 'unlimited', (string) $staffBilling['plan']['code']);
+    $suite->assertSame('unlimited: langganan tidak pernah berstatus trial/expired', 'active', (string) $staffBilling['subscription']['status']);
+    $suite->assertSame('unlimited: nominal langganan Rp 0', 0, (int) $staffBilling['subscription']['amount_idr']);
+    $suite->assertSame('unlimited: kuota usage memakai paket unlimited', (int) $staffPlan['monthly_pageviews'], (int) $staffBilling['usage']['quota_limit']);
+
+    $publicPlans = SubscriptionService::publicPlans();
+    $suite->assertSame('unlimited: paket publik tetap tiga', 3, count($publicPlans));
+    $suite->assertFalse('unlimited: paket internal tidak dijual di halaman billing', array_key_exists('unlimited', $publicPlans), array_keys($publicPlans));
+
+    // Batas domain: tenant Free mentok di 1, superadmin tidak dibatasi.
+    SiteService::createSite($staffId, ['domain' => 'staff-satu.example.test'], $staffId);
+    SiteService::createSite($staffId, ['domain' => 'staff-dua.example.test'], $staffId);
+    SiteService::createSite($staffId, ['domain' => 'staff-tiga.example.test'], $staffId);
+    $suite->assertSame(
+        'unlimited: superadmin bisa melewati batas domain paket tersimpan',
+        3,
+        (int) Database::fetchValue('SELECT COUNT(*) FROM sites WHERE user_id = ? AND is_locked = 0', [$staffId])
+    );
+
+    // Kuota: usage sengaja melewati batas untuk memastikan tidak ada grace/pause.
+    Database::execute(
+        'UPDATE usage_monthly SET pageviews_count = quota_limit + 5000, status = \'ok\', grace_started_at = NULL, grace_ends_at = NULL WHERE user_id = ?',
+        [$staffId]
+    );
+    $staffQuota = SubscriptionService::checkCollectorQuota($staffId);
+    $suite->assertTrue('unlimited: ingestion tetap diterima meski usage melewati kuota', $staffQuota['allowed']);
+    $suite->assertSame('unlimited: status kuota tetap ok (tanpa grace/paused)', 'ok', (string) $staffQuota['status']);
+    $suite->assertFalse('unlimited: tidak masuk grace period', $staffQuota['in_grace']);
+    $notifBefore = (int) Database::fetchValue('SELECT COUNT(*) FROM notifications WHERE user_id = ?', [$staffId]);
+    SubscriptionService::recordUsage($staffId, (int) Database::fetchValue('SELECT id FROM sites WHERE user_id = ? ORDER BY id LIMIT 1', [$staffId]), true);
+    $suite->assertSame(
+        'unlimited: pemakaian tinggi tidak memunculkan notifikasi kuota',
+        $notifBefore,
+        (int) Database::fetchValue('SELECT COUNT(*) FROM notifications WHERE user_id = ?', [$staffId])
+    );
+    $suite->assertSame('unlimited: usage tidak pernah dipause', 'ok', (string) Database::fetchValue('SELECT status FROM usage_monthly WHERE user_id = ?', [$staffId]));
+
+    // Tidak ada tagihan/invoice untuk superadmin.
+    $suite->assertThrows(
+        'unlimited: changePlan menolak akun superadmin',
+        \DomainException::class,
+        static fn() => SubscriptionService::changePlan($staffId, 'premium', 'active')
+    );
+    $suite->assertThrows(
+        'unlimited: requestPlanChange (self-service) menolak superadmin',
+        \DomainException::class,
+        static fn() => SubscriptionService::requestPlanChange($staffId, 'premium')
+    );
+    $suite->assertSame(
+        'unlimited: konsol admin tidak bisa mengubah paket superadmin',
+        false,
+        (bool) (AdminService::setUserPlan($staffId, $staffId, 'premium')['ok'] ?? true)
+    );
+    $suite->assertSame(
+        'unlimited: tidak ada baris pembayaran untuk superadmin',
+        0,
+        (int) Database::fetchValue('SELECT COUNT(*) FROM payment_logs WHERE user_id = ?', [$staffId])
+    );
+    $suite->assertThrows(
+        'unlimited: paket internal tidak bisa dipilih tenant',
+        \InvalidArgumentException::class,
+        static fn() => SubscriptionService::requestPlanChange((int) Database::fetchValue("SELECT id FROM users WHERE email = 'tenant.biasa@example.test'"), 'unlimited')
+    );
+    $suite->assertSame('unlimited: planRank menempatkan unlimited di atas Premium', 4, SubscriptionService::planRank('unlimited'));
+
+    // Billing view: superadmin tidak melihat matriks paket / form pembayaran.
+    $billingViewSource = (string) file_get_contents($rootDir . '/src/Views/dashboard/billing.php');
+    $suite->assertContains('unlimited: halaman billing punya panel khusus superadmin', '$isUnlimitedPlan', $billingViewSource);
+    $suite->assertContains('unlimited: panel superadmin menyatakan tanpa tagihan', 'never billed', $billingViewSource);
+    $suite->assertContains('unlimited: matriks paket memakai daftar publik', 'SubscriptionService::publicPlans()', $billingViewSource);
+    $billingApiSource = (string) file_get_contents($rootDir . '/public/api/billing.php');
+    $suite->assertContains('unlimited: API billing menyembunyikan paket internal', 'SubscriptionService::publicPlans()', $billingApiSource);
+    $suite->assertContains('unlimited: API billing memblokir superadmin', 'isAdminUser($ownerId)', $billingApiSource);
+
+    // Laporan domain milik superadmin memakai gate paket unlimited.
+    $staffSiteId = (int) Database::fetchValue('SELECT id FROM sites WHERE user_id = ? ORDER BY id LIMIT 1', [$staffId]);
+    $staffReport = ReportService::build($staffSiteId, (int) gmdate('Y'), (int) gmdate('n'), 'unlimited');
+    $suite->assertTrue('unlimited: laporan superadmin membuka semua dimensi', $staffReport['plan_gates']['hosts'] && $staffReport['plan_gates']['search']);
+
+    // Toolbar laporan: select tahun tidak boleh melebar 100% (menabrak tombol JPG).
+    $reportsViewSource = (string) file_get_contents($rootDir . '/src/Views/dashboard/reports.php');
+    $suite->assertSame(
+        'unlimited: kedua select bulan/tahun laporan memakai lebar intrinsik (tidak 100%)',
+        2,
+        substr_count($reportsViewSource, 'sm:w-auto sm:flex-none" aria-label=')
+    );
+    $suite->assertContains('unlimited: tombol JPG laporan memakai tinggi seragam', 'id="exportJpgBtn" class="from-btn-primary h-9', $reportsViewSource);
+}
+
+// ---------------------------------------------------------------------------
 // 11. Konfigurasi aplikasi (SettingsService, rahasia terenkripsi, allowlist IP)
 // ---------------------------------------------------------------------------
 if ($shouldRun('config')) {

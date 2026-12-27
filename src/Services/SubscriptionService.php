@@ -21,24 +21,74 @@ final class SubscriptionService
         return gmdate('Y-m');
     }
 
+    /** Kode paket internal superadmin (tanpa tagihan, tanpa batas resource). */
+    public const UNLIMITED_CODE = 'unlimited';
+
+    /** True bila paket adalah paket internal "unlimited" (superadmin). */
+    public static function isUnlimitedPlan(array $plan): bool
+    {
+        return !empty($plan['unlimited']) || (string) ($plan['code'] ?? '') === self::UNLIMITED_CODE;
+    }
+
+    /**
+     * Superadmin selalu memakai paket unlimited, apa pun plan_code yang tersimpan.
+     * Paket berbayar milik tenant tidak diubah sehingga pencabutan hak admin
+     * mengembalikan akun ke paket aslinya.
+     */
+    public static function planForUserRow(?array $user): array
+    {
+        $isAdmin = (int) ($user['is_admin'] ?? 0) === 1;
+        $code = $isAdmin ? self::UNLIMITED_CODE : (string) ($user['plan_code'] ?? 'free');
+        return Config::plan($code);
+    }
+
+    public static function planForUserId(int $userId): array
+    {
+        $row = Database::fetchOne('SELECT plan_code, is_admin FROM users WHERE id = ?', [$userId]);
+        return self::planForUserRow($row ?? []);
+    }
+
+    public static function isAdminUser(int $userId): bool
+    {
+        return (int) Database::fetchValue('SELECT is_admin FROM users WHERE id = ?', [$userId]) === 1;
+    }
+
+    /** Paket yang boleh dijual/ditampilkan di halaman billing (tanpa paket internal). */
+    public static function publicPlans(): array
+    {
+        $plans = [];
+        foreach (Config::plans() as $code => $plan) {
+            if (self::isUnlimitedPlan($plan) || !empty($plan['internal'])) {
+                continue;
+            }
+            $plans[$code] = $plan;
+        }
+        return $plans;
+    }
+
     /**
      * Ensure subscription and current-month usage_monthly rows exist for user.
      * @return array{subscription: array<string, mixed>, usage: array<string, mixed>, plan: array<string, mixed>}
      */
     public static function ensureUserBilling(int $userId): array
     {
-        $user = Database::fetchOne('SELECT id, plan_code, status, created_at FROM users WHERE id = ?', [$userId]);
+        $user = Database::fetchOne('SELECT id, plan_code, status, created_at, is_admin FROM users WHERE id = ?', [$userId]);
         if ($user === null) {
             throw new \RuntimeException(I18n::t('User not found.'));
         }
 
-        $planCode = (string) ($user['plan_code'] ?? 'free');
+        // Superadmin tidak pernah ditagih dan tidak dibatasi resource: paket efektifnya
+        // selalu "unlimited" (lebih tinggi dari Premium), berapa pun plan_code tersimpan.
+        $isUnlimitedAccount = (int) ($user['is_admin'] ?? 0) === 1;
+        $planCode = $isUnlimitedAccount ? self::UNLIMITED_CODE : (string) ($user['plan_code'] ?? 'free');
         $plan = Config::plan($planCode);
         $sub = Database::fetchOne('SELECT * FROM subscriptions WHERE user_id = ?', [$userId]);
         $now = Database::nowUtc();
 
         if ($sub === null) {
-            $periodEnd = Database::dateAddUtc($now, '+30 days');
+            $periodEnd = $isUnlimitedAccount
+                ? Database::dateAddUtc($now, '+3650 days')
+                : Database::dateAddUtc($now, '+30 days');
             Database::execute(
                 'INSERT INTO subscriptions
                     (user_id, plan_code, status, amount_idr, started_at, current_period_start, current_period_end, downgrade_pending_selection, created_at, updated_at)
@@ -46,6 +96,18 @@ final class SubscriptionService
                 [$userId, $planCode, 'active', (int) $plan['price_idr'], $now, $now, $periodEnd, $now, $now]
             );
             $sub = Database::fetchOne('SELECT * FROM subscriptions WHERE user_id = ?', [$userId]);
+        } elseif ($isUnlimitedAccount) {
+            // Tampil sebagai paket unlimited tanpa menulis ulang data langganan tenant:
+            // tidak pernah kedaluwarsa dan tidak pernah menghasilkan tagihan.
+            $sub = array_merge($sub, [
+                'plan_code' => self::UNLIMITED_CODE,
+                'status' => 'active',
+                'amount_idr' => 0,
+                'grace_until' => null,
+                'downgrade_pending_selection' => 0,
+                'current_period_end' => Database::dateAddUtc($now, '+3650 days'),
+                'internal' => 1,
+            ]);
         } else {
             // Check if paid subscription has expired -> apply expiration & downgrade rule
             if (in_array($sub['status'], ['trial', 'active'], true) && $sub['plan_code'] !== 'free') {
@@ -102,6 +164,21 @@ final class SubscriptionService
         $used = (int) ($usage['pageviews_count'] ?? 0);
         $limit = (int) ($plan['monthly_pageviews'] ?? 10000);
         $graceDays = (int) Config::get('security.quota_grace_days', 3);
+
+        // Paket internal (superadmin): tidak ada kuota, grace period, atau pause.
+        if (self::isUnlimitedPlan($plan)) {
+            return [
+                'allowed' => true,
+                'status' => 'ok',
+                'in_grace' => false,
+                'grace_ends_at' => null,
+                'usage_pct' => $limit > 0 ? round(($used / $limit) * 100, 2) : 0.0,
+                'quota_limit' => $limit,
+                'used' => $used,
+                'grace_days' => $graceDays,
+            ];
+        }
+
         $graceEndsAt = $usage['grace_ends_at'] ?? null;
         $graceStartedAt = $usage['grace_started_at'] ?? null;
         $now = Database::nowUtc();
@@ -201,6 +278,11 @@ final class SubscriptionService
             [$siteId, $pvInc, $now, (int) $usage['id']]
         );
 
+        // Paket internal tidak pernah memicu peringatan kuota / grace period.
+        if (self::isUnlimitedPlan($plan)) {
+            return;
+        }
+
         $newUsed = (int) $usage['pageviews_count'] + $pvInc;
         $pct = $limit > 0 ? ($newUsed / $limit) * 100 : 0.0;
 
@@ -244,8 +326,14 @@ final class SubscriptionService
     public static function changePlan(int $userId, string $newPlanCode, string $status = 'active', ?string $oldPlanCodeOverride = null, ?int $periodDays = null): array
     {
         $plans = Config::plans();
-        if (!isset($plans[$newPlanCode])) {
+        if (!isset($plans[$newPlanCode]) || self::isUnlimitedPlan($plans[$newPlanCode])) {
             throw new \InvalidArgumentException(I18n::t('Unknown plan: ') . $newPlanCode);
+        }
+
+        // Akun superadmin selalu unlimited dan tidak pernah ditagih — perubahan paket
+        // (termasuk aktivasi lewat pembayaran) ditolak agar tidak pernah ada invoice.
+        if (self::isAdminUser($userId)) {
+            throw new \DomainException(I18n::t('Superadmin accounts always use the unlimited plan and are never billed.'));
         }
 
         $current = self::ensureUserBilling($userId);
@@ -437,8 +525,11 @@ final class SubscriptionService
     {
         $plans = Config::plans();
         $newPlanCode = strtolower(trim($newPlanCode));
-        if (!isset($plans[$newPlanCode])) {
+        if (!isset($plans[$newPlanCode]) || self::isUnlimitedPlan($plans[$newPlanCode])) {
             throw new \InvalidArgumentException(I18n::t('Unknown plan: ') . $newPlanCode);
+        }
+        if (self::isAdminUser($userId)) {
+            throw new \DomainException(I18n::t('Superadmin accounts always use the unlimited plan and are never billed.'));
         }
 
         $current = self::ensureUserBilling($userId);
@@ -686,6 +777,9 @@ final class SubscriptionService
 
     public static function handleSubscriptionExpired(int $userId): void
     {
+        if (self::isAdminUser($userId)) {
+            return; // superadmin tidak pernah diturunkan ke Free oleh cron
+        }
         $sub = Database::fetchOne('SELECT * FROM subscriptions WHERE user_id = ?', [$userId]);
         if ($sub === null) {
             return;
@@ -714,7 +808,10 @@ final class SubscriptionService
     {
         $now = Database::nowUtc();
         $expiredRows = Database::fetchAll(
-            "SELECT user_id FROM subscriptions WHERE plan_code != 'free' AND status IN ('trial', 'active') AND current_period_end < ?",
+            "SELECT s.user_id FROM subscriptions s
+             JOIN users u ON u.id = s.user_id
+             WHERE s.plan_code != 'free' AND s.status IN ('trial', 'active')
+               AND s.current_period_end < ? AND u.is_admin = 0",
             [$now]
         );
         $count = 0;
@@ -757,6 +854,7 @@ final class SubscriptionService
     public static function planRank(string $code): int
     {
         return match ($code) {
+            self::UNLIMITED_CODE => 4,
             'premium' => 3,
             'starter' => 2,
             default => 1,
