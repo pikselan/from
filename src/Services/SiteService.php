@@ -79,25 +79,29 @@ final class SiteService
     {
         $billing = SubscriptionService::ensureUserBilling($ownerId);
         $plan = $billing['plan'];
+        $domain = Security::normalizeDomain((string) ($data['domain'] ?? ''));
+        if (!Security::isValidDomain($domain)) {
+            throw new \InvalidArgumentException(I18n::t('Invalid domain name. Enter a domain such as example.com.'));
+        }
+
+        // Validasi input & duplikat diperiksa lebih dulu supaya tenant dengan paket
+        // penuh tidak menerima pesan "batas domain tercapai" saat mengulang domain
+        // yang sama (pesan lama menyesatkan).
+        $dup = Database::fetchOne('SELECT id FROM sites WHERE user_id = ? AND domain = ?', [$ownerId, $domain]);
+        if ($dup !== null) {
+            throw new \InvalidArgumentException(I18n::t('That domain is already registered on your account.'));
+        }
+
         $activeCount = (int) Database::fetchValue(
             'SELECT COUNT(*) FROM sites WHERE user_id = ? AND is_active = 1 AND is_locked = 0',
             [$ownerId]
         );
 
         if ($activeCount >= (int) $plan['max_domains']) {
-            throw new \DomainException(
-                "Batas domain paket {$plan['name']} ({$plan['max_domains']} domain) tercapai. Upgrade paket untuk menambah domain baru."
-            );
-        }
-
-        $domain = Security::normalizeDomain((string) ($data['domain'] ?? ''));
-        if (!Security::isValidDomain($domain)) {
-            throw new \InvalidArgumentException(I18n::t('Invalid domain name. Enter a domain such as example.com.'));
-        }
-
-        $dup = Database::fetchOne('SELECT id FROM sites WHERE user_id = ? AND domain = ?', [$ownerId, $domain]);
-        if ($dup !== null) {
-            throw new \InvalidArgumentException("Domain {$domain} sudah terdaftar pada akun Anda.");
+            throw new \DomainException(I18n::t(
+                'The :plan plan allows at most :max active domains. Upgrade the plan to add more domains.',
+                ['plan' => (string) $plan['name'], 'max' => (int) $plan['max_domains']]
+            ));
         }
 
         $name = trim((string) ($data['name'] ?? ''));

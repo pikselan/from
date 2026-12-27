@@ -382,6 +382,10 @@ if ($shouldRun('auth')) {
 
     $email = 'auth.user@example.test';
     $suite->assertTrue('auth: short password rejected', !empty(AuthService::register('A', $email, 'short')['error']));
+    $nameError = (string) (AuthService::register('A', $email, 'SecretFrom2026!')['error'] ?? '');
+    $suite->assertContains('auth: validation message follows the page language (English default)', 'between 2 and 120', $nameError);
+    $passwordError = (string) (AuthService::register('Auth User', 'lang.check@example.test', 'short')['error'] ?? '');
+    $suite->assertContains('auth: password error is translated, not hardcoded', 'at least 8 characters', $passwordError);
     $suite->assertTrue('auth: invalid email rejected', !empty(AuthService::register('Auth User', 'not-an-email', 'SecretFrom2026!')['error']));
 
     $reg = AuthService::register('Auth User', $email, 'SecretFrom2026!');
@@ -462,6 +466,28 @@ if ($shouldRun('sites')) {
 
     SiteService::setSelfExclusion($userId, true);
     $suite->assertSame('sites: self-exclusion persisted', 1, (int) Database::fetchValue('SELECT self_excluded FROM users WHERE id = ?', [$userId]));
+
+    // Pesan galat harus tepat: domain duplikat dicek SEBELUM batas paket, supaya
+    // tenant paket Free tidak diberi tahu "batas domain tercapai" saat mengulang
+    // domain yang sama.
+    $freeOwner = (int) (AuthService::register('Free Domain Owner', 'free.domain@example.test', 'SecretFrom2026!')['user_id'] ?? 0);
+    SiteService::createSite($freeOwner, ['domain' => 'satu.example.test'], $freeOwner);
+    $duplicateMessage = '';
+    try {
+        SiteService::createSite($freeOwner, ['domain' => 'satu.example.test'], $freeOwner);
+    } catch (\Throwable $e) {
+        $duplicateMessage = get_class($e) . ': ' . $e->getMessage();
+    }
+    $suite->assertContains('sites: duplicate on a full plan reports the duplicate, not the limit', 'InvalidArgumentException', $duplicateMessage);
+    $suite->assertContains('sites: duplicate message mentions the domain already registered', 'already registered', $duplicateMessage);
+    $limitMessage = '';
+    try {
+        SiteService::createSite($freeOwner, ['domain' => 'dua.example.test'], $freeOwner);
+    } catch (\Throwable $e) {
+        $limitMessage = get_class($e) . ': ' . $e->getMessage();
+    }
+    $suite->assertContains('sites: a new domain on a full plan still reports the plan limit', 'DomainException', $limitMessage);
+    $suite->assertContains('sites: plan limit message is localized through t()', 'at most', $limitMessage);
 }
 
 // ---------------------------------------------------------------------------
@@ -968,7 +994,12 @@ if ($shouldRun('admin')) {
     $suite->assertTrue('admin: suspend mencabut seluruh API key', Database::fetchOne('SELECT revoked_at FROM api_keys WHERE id = ?', [(int) $apiKey['id']])['revoked_at'] !== null);
     $loginAttempt = AuthService::login('tenant.biasa@example.test', 'SecretFrom2026!');
     $suite->assertFalse('admin: login akun ditangguhkan ditolak', (bool) $loginAttempt['ok']);
-    $suite->assertContains('admin: pesan penangguhan informatif', 'dinonaktifkan', (string) ($loginAttempt['error'] ?? ''));
+    $suspendedMessage = (string) ($loginAttempt['error'] ?? '');
+    $suite->assertTrue(
+        'admin: pesan penangguhan informatif',
+        str_contains($suspendedMessage, 'suspended') || str_contains($suspendedMessage, 'dinonaktifkan'),
+        $suspendedMessage
+    );
     $suite->assertTrue('admin: status tak dikenal ditolak', AdminService::setUserStatus($adminId, $tenantId, 'deleted')['ok'] === false);
     $suite->assertSame('admin: aktifkan kembali tenant', ['ok' => true], AdminService::setUserStatus($adminId, $tenantId, 'active'));
 
@@ -1228,6 +1259,29 @@ if ($shouldRun('reports')) {
 // Ops, keamanan akun & growth (Fase 9)
 // ---------------------------------------------------------------------------
 $suite->startGroup('ui');
+
+// Tracker t.js: pernah rusak karena blok RUM ditempel tanpa pemisah sehingga
+// (a) Web Vitals tidak pernah dikirim, (b) popstate melempar TypeError, dan
+// (c) normalisasi path memotong karakter terakhir setiap URL.
+$trackerJs = (string) file_get_contents($rootDir . '/public/t.js');
+$suite->assertTrue('ui: tracker size stays under the documented 3 KB', strlen($trackerJs) < 3072, strlen($trackerJs));
+$suite->assertContains('ui: tracker ships Core Web Vitals (PerformanceObserver)', 'PerformanceObserver', $trackerJs);
+$suite->assertContains('ui: tracker posts vitals events', "t:'vitals'", $trackerJs);
+$suite->assertFalse('ui: tracker no longer nests the vitals block inside a pageview call', str_contains($trackerJs, 'V()(()=>'), 'regresi blok RUM');
+$suite->assertContains('ui: tracker strips trailing slashes only', "charAt(a.length-1)=='/'", $trackerJs);
+$suite->assertContains('ui: tracker keeps the utm parser', 'utm_', $trackerJs);
+$suite->assertContains('ui: tracker exposes window.from.track', 'window.from={track', $trackerJs);
+
+// Collector: setiap jalur galat wajib memakai Security yang di-import,
+// kalau tidak PHP fatal "Class Security not found" (HTTP 500 + bocor path).
+$collectorSource = (string) file_get_contents($rootDir . '/public/api/collect.php');
+$suite->assertContains('ui: collector imports the Security helper it calls', 'use From\\Core\\Security;', $collectorSource);
+$suite->assertContains('ui: collector rejects oversized payloads with 413', "'PAYLOAD_TOO_LARGE'", $collectorSource);
+$suite->assertContains('ui: collector rejects non-POST with 405', "'METHOD_NOT_ALLOWED'", $collectorSource);
+$sitesApiSource = (string) file_get_contents($rootDir . '/public/api/sites.php');
+$suite->assertContains('ui: sites api builds snippets from the configured app URL', 'SettingsService::appUrl()', $sitesApiSource);
+$sitesViewSource = (string) file_get_contents($rootDir . '/src/Views/dashboard/sites.php');
+$suite->assertContains('ui: snippet size label is measured, not hardcoded', "t('Snippet in <head> (:size)'", $sitesViewSource);
 
 // ---------------------------------------------------------------- UI & keamanan rute
 $view = static fn(string $rel): string => (string) file_get_contents($rootDir . '/src/Views/' . $rel);

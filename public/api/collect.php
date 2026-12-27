@@ -17,6 +17,7 @@ define('FROM_ANONYMOUS_COLLECTOR', true);
 require_once dirname(__DIR__, 2) . '/src/bootstrap.php';
 
 use From\Core\Response;
+use From\Core\Security;
 use From\Services\CollectorService;
 
 $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));

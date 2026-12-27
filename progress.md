@@ -440,3 +440,53 @@ Premium tanpa membayar, kuota bulanan ikut ter-reset setiap kali, dan tenant bah
   `submit_manual_payment` → badge pending → admin `/admin/payments/{id}/paid` → paket aktif.
 - `/admin/settings` menampilkan grup **Billing & plans** dengan kedua saklar; halaman billing EN & ID tanpa
   warning; `check_schema.php` BERSIH; lint 104/104 berkas.
+
+---
+
+## Fase 14 — Audit alur pengguna end-to-end (daftar → bayar → langganan)
+
+**Cara audit.** Skrip baru `tools/journey-audit.py` menelusuri perjalanan tenant baru lewat HTTP
+(`daftar → login → input domain → cek domain → test snippet → pasang snippet → cek report → modul lain →
+pembayaran → subscription`). Satu kali jalan: **62 langkah**, semua PASS setelah perbaikan di bawah.
+
+**Temuan & perbaikan**
+
+1. **`public/t.js` rusak secara struktural (paling serius).** Blok Web Vitals ditempel setelah
+   `onpopstate=()=>…V()` tanpa pemisah, menjadi `...V()(()=>{…vitals…})()`:
+   - Web Vitals **tidak pernah dikirim** → panel RUM di laporan selalu kosong (0 `PerformanceObserver` terdaftar).
+   - Menekan Back/Forward dengan path berbeda melempar `TypeError: V(...) is not a function` dan pageview hilang.
+   - Normalisasi path `a[1]&&(a=a.slice(0,-1))` **memotong karakter terakhir setiap URL** (`/blog/post-1` → `/blog/post-`).
+   Perbaikan: file ditulis ulang menjadi dua IIFE terpisah (core + RUM), path hanya memangkas slash di akhir,
+   dan nilai metrik `NaN/null` tidak dikirim. Ukuran 2.982 byte (≈1,4 KB gzip) — klaim dokumentasi diperbarui
+   dari `< 2 KB` menjadi `±2,9 KB`, dan label di `/app/sites` kini **mengukur berkas asli** (byte + gzip) agar
+   tidak pernah salah lagi.
+2. **`public/api/collect.php` fatal 500 pada tiga jalur galat.** `Security::` dipakai tanpa `use From\Core\Security;`
+   sehingga `GET /api/collect.php`, body bukan JSON, dan payload > 16 KB menghasilkan
+   `Fatal error: Class "Security" not found` + path server bocor ke klien. Perbaikan: import ditambahkan;
+   kini 405 / 400 / 413 yang benar.
+3. **Pesan galat domain menyesatkan.** `SiteService::createSite()` memeriksa batas paket **sebelum** duplikat,
+   jadi tenant Free yang mengulang domainnya sendiri diberi pesan "Batas domain paket Free (1 domain) tercapai".
+   Perbaikan: validasi domain + duplikat lebih dulu, pesan batas paket memakai `t()` dengan nama paket & kuota.
+4. **Pesan validasi auth hardcoded Bahasa Indonesia** padahal English adalah default produk
+   (`Nama harus antara 2 hingga 120 karakter.`, `Password minimal 8 karakter.`, dst). 22 pesan
+   `AuthService` (daftar, login, rate limit, reset, verifikasi, 2FA) dikonversi ke `I18n::t()` + 21 entri `lang/id.php`.
+5. **Base URL snippet tidak konsisten.** `/api/sites.php` memakai `Config::get('app.url')` sementara view memakai
+   `SettingsService::appUrl()`, jadi snippet dari API berbeda bila operator mengisi `branding.app_url`.
+   Perbaikan: keduanya memakai `SettingsService::appUrl()`.
+
+**Catatan audit (bukan bug)**
+- `/healthz` mengembalikan **503** pada instalasi baru sampai `cron` pernah jalan dan ada berkas backup —
+  sesuai desain (7 cek: database, storage, schema, cron, mail, backup, disk). Setelah
+  `cron/run.php --module=all` + `scripts/backup.php`, statusnya 200.
+- Audit/uptime manual untuk domain uji ditolak **rapi** oleh SSRF guard (DNS sandbox mengarah ke IP privat):
+  `400 AUDIT_REJECTED` / probe `status: down` dengan alasan jelas, bukan 500.
+- Collector membalas **202 Accepted** (bukan 200) untuk event yang diterima; `t.js` mengirim pageview,
+  heartbeat 25 detik, custom event, serta LCP/CLS/TTFB/INP.
+
+**Verifikasi**
+- `python3 tools/journey-audit.py` → **0 kegagalan** (62 langkah, termasuk pembayaran tenant → verifikasi admin → aktif,
+  trial sekali pakai, downgrade + pemilihan domain, share link Starter, invoice PDF, ekspor SVG, robots, share publik).
+- Suite **469 assertion, 469 lulus** (18 assertion baru: tracker/RUM, jalur galat collector, urutan validasi domain,
+  pesan auth terlokalisasi, label ukuran snippet dinamis); `check_schema.php` BERSIH.
+- `node --check public/t.js` lulus; probe Node dengan stub DOM membuktikan path `/blog/post-1` utuh,
+  3 observer RUM terdaftar, vitals `ttfb/lcp/cls` terkirim, dan popstate tidak lagi melempar error.

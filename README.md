@@ -2,7 +2,7 @@
 
 > **From raw data to clear reports.** — *From A to B.*
 
-**From — Web Analytics & Monitoring** adalah aplikasi web SaaS multi-tenant *privacy-first web analytics* berbasis tracking snippet ringan (`t.js`, `< 2 KB`) di `<head>` yang menyatukan analitik pengunjung, **SEO Diagnostic Lite**, **Security Header & TLS Hygiene Check**, serta **Uptime & Latency Monitor** dalam satu platform PHP native (PHP 8.1+) + MariaDB 10.11 / MySQL 8 + Tailwind CSS.
+**From — Web Analytics & Monitoring** adalah aplikasi web SaaS multi-tenant *privacy-first web analytics* berbasis tracking snippet ringan (`t.js`, ±2,9 KB / ≈1,4 KB gzip) di `<head>` yang menyatukan analitik pengunjung, **SEO Diagnostic Lite**, **Security Header & TLS Hygiene Check**, serta **Uptime & Latency Monitor** dalam satu platform PHP native (PHP 8.1+) + MariaDB 10.11 / MySQL 8 + Tailwind CSS.
 
 ---
 
@@ -39,7 +39,7 @@ Judul tab memakai format `{Halaman} · From — Web Analytics & Monitoring` lewa
 
 ## Fitur Utama
 
-1. **Tracking Snippet (`t.js`, `< 2 KB`) & Kualitas Data**
+1. **Tracking Snippet (`t.js`, ±2,9 KB / ≈1,4 KB gzip) & Kualitas Data**
    - Embed sekali di `<head>`: `<script defer data-site-id="SITE_KEY" src="https://domain-from/t.js"></script>`.
    - Mencatat `pageview`, *active heartbeat* (tiap 25 detik hanya saat tab aktif), custom events (Premium), dan flush `pagehide`/`visibilitychange` via `navigator.sendBeacon`.
    - Bot filtering (client & server), normalisasi URL (*trailing slash*, *lowercase path*, pembersihan query non-`utm_*`), dan **Self-Exclusion toggle** (`localStorage` + cookie `from_ignore=1`).
@@ -86,7 +86,7 @@ Judul tab memakai format `{Halaman} · From — Web Analytics & Monitoring` lewa
 from/
 ├── public/                 # Satu-satunya DocumentRoot publik (web-accessible)
 │   ├── index.php           # Front controller & routing web
-│   ├── t.js                # Tracking snippet ringan (< 2 KB)
+│   ├── t.js                # Tracking snippet ringan (±2,9 KB, ≈1,4 KB gzip)
 │   ├── api/                # REST / AJAX endpoints (collect, stats, audits, uptime, billing, export, dll.)
 │   └── assets/             # CSS (Tailwind lokal light/dark) & JS (vanilla AJAX + SVG chart); favicon.svg/.ico/.png di root public/
 ├── src/                    # Kode inti PHP 8.1+ (di luar public/, strict_types=1)
@@ -401,10 +401,20 @@ English tidak pernah kosong dan terjemahan bisa ditambah bertahap.
 
 ## Menjalankan Pengujian Otomatis
 
+**Audit alur pengguna (end-to-end, butuh server berjalan):**
+```bash
+node tools/php-wasm-runner.js serve 8080        # terminal 1
+python3 tools/journey-audit.py                 # terminal 2 (62 langkah)
+```
+Skrip menelusuri persis perjalanan tenant baru — daftar → login → input domain → cek domain → test snippet →
+pasang snippet (collector) → cek report → growth/settings/share/demo/healthz/robots → pembayaran (tenant →
+verifikasi admin) → subscription (trial sekali pakai, downgrade, batas paket). Isi `FROM_BASE` /
+`FROM_ADMIN_EMAIL` bila server atau akun superadmin berbeda.
+
 Suite pengujian utama berjalan **offline** memakai database SQLite sekali-pakai (`storage/testsuite-<pid>.db`) sehingga tidak pernah menyentuh data produksi:
 
 ```bash
-php tests/run_tests.php                 # seluruh suite (>= 340 assertion)
+php tests/run_tests.php                 # seluruh suite (>= 460 assertion)
 php tests/run_tests.php --verbose       # tampilkan semua assertion
 php tests/run_tests.php --group=core    # schema|core|plans|auth|sites|analytics|billing|billing_gate|monitoring|audits|settings|admin|config|reports|ui|ops
 
