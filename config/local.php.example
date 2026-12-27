@@ -1,0 +1,32 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Optional local secret overrides (OUTSIDE public/).
+ * Copy to config/local.php OR place outside document root at ../from-secrets/local.php.
+ */
+return [
+    'app' => [
+        'encryption_key' => 'replace-with-64-hex-char-secret-key',
+        'privacy_hash_salt' => 'replace-with-strong-random-salt',
+        'billing_webhook_secret' => 'replace-with-billing-webhook-secret',
+    ],
+    'db' => [
+        'driver' => 'mysql', // 'mysql' (MariaDB 10.11/MySQL 8) or 'sqlite'
+        'host' => '127.0.0.1',
+        'port' => 3306,
+        'name' => 'from_analytics',
+        'user' => 'from_user',
+        'pass' => 'strong-password-here',
+    ],
+    'mail' => [
+        'from_address' => 'noreply@yourdomain.com',
+        'from_name' => 'From Analytics',
+        'transport' => 'mail',
+    ],
+    'backup' => [
+        'rsync_target' => 'backup@storage.local:/srv/backups/from',
+        'rsync_options' => '-az --delete',
+    ],
+];
