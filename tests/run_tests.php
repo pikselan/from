@@ -41,12 +41,14 @@ if (!defined('FROM_CLI_MODE')) {
 require_once $rootDir . '/src/bootstrap.php';
 
 use From\Core\Cache;
+use From\Core\Chart;
 use From\Core\Config;
 use From\Core\Crypto;
 use From\Core\Database;
 use From\Core\Security;
 use From\Core\SsrfGuard;
 use From\Services\AdminService;
+use From\Services\ReportExportService;
 use From\Services\ReportService;
 use From\Services\AlertService;
 use From\Services\AnalyticsService;
@@ -1020,6 +1022,39 @@ if ($shouldRun('reports')) {
     // Nama bot dari user-agent
     $suite->assertSame('reports: Googlebot dikenali', 'Googlebot', \From\Services\GeoService::botName('Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'));
     $suite->assertSame('reports: curl dikenali', 'curl', \From\Services\GeoService::botName('curl/8.4.0'));
+
+    // -----------------------------------------------------------------------
+    // Grafik SVG & lembar ekspor (Chart + ReportExportService)
+    // -----------------------------------------------------------------------
+    $bars = Chart::bars([
+        ['label' => 'Jan 26', 'value' => 10],
+        ['label' => 'Feb 26', 'value' => 30],
+    ], 80);
+    $suite->assertContains('chart: bars menghasilkan svg', '<svg viewBox="0 0 320 80"', $bars);
+    $suite->assertSame('chart: bars satu rect per baris', 2, substr_count($bars, '<rect'));
+    $suite->assertContains('chart: bars menyertakan label terakhir', 'Feb 26', $bars);
+    $suite->assertContains('chart: bars kosong -> empty state', 'Belum ada data', Chart::bars([], 60));
+
+    $hbars = Chart::hbars([['label' => 'windows', 'hits' => 122], ['label' => 'macOS', 'hits' => 109]], 'label', 'hits', 5);
+    $suite->assertContains('chart: hbars memuat label', 'windows', $hbars);
+    $suite->assertContains('chart: hbars memformat nilai ribuan', '1.234', Chart::hbars([['label' => 'x', 'hits' => 1234]], 'label', 'hits', 3));
+    $suite->assertContains('chart: donut menampilkan total', '>1.2k<', Chart::donut([['label' => 'a', 'hits' => 900], ['label' => 'b', 'hits' => 300]], 'label', 'hits', 90, 3));
+    $suite->assertContains('chart: legend memuat persen', '75%', Chart::legend([['label' => 'a', 'hits' => 3], ['label' => 'b', 'hits' => 1]], 'label', 'hits', 3));
+    $suite->assertContains('chart: area butuh >= 2 titik', 'Belum ada data', Chart::area([['label' => '1', 'value' => 1]], 60));
+
+    $embedded = Chart::embed($bars, 10, 20, 300, 90);
+    $suite->assertContains('chart: embed menambahkan posisi', '<svg x="10" y="20" width="300" height="90"', $embedded);
+    $suite->assertFalse('chart: embed membuang atribut class', str_contains($embedded, 'class="w-full"'), $embedded);
+    $suite->assertContains('chart: embed fallback teks', 'Belum ada data', Chart::embed(Chart::emptyState(40), 0, 0, 100, 40));
+
+    $sheet = ReportExportService::visual($report, ['domain' => 'contoh.test']);
+    $suite->assertContains('export: kanvas A4 landscape', 'width="1600" height="1131"', $sheet);
+    $suite->assertContains('export: memuat domain aktif', 'contoh.test', $sheet);
+    $suite->assertContains('export: memuat label periode', 'Maret 2026', $sheet);
+    $suite->assertContains('export: memuat panel locales', 'LOCALES (TOP 25)', $sheet);
+    $suite->assertContains('export: memuat catatan privasi', 'IP pengunjung tidak pernah disimpan', $sheet);
+    $suite->assertSame('export: semua svg tertutup', substr_count($sheet, '<svg'), substr_count($sheet, '</svg>'));
+    $suite->assertSame('export: tiga belas svg (lembar + 12 panel)', 13, substr_count($sheet, '<svg'));
 }
 
 // ---------------------------------------------------------------------------

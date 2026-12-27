@@ -184,3 +184,41 @@ Status Legenda: `[ ]` Belum mulai | `[-]` Sedang dikerjakan | `[x]` Selesai
 - **E2E admin tetap 31/31**, smoke 20 rute PASS, tidak ada `Warning`/`Fatal error` di log server.
 - **Collector terverifikasi:** UA Googlebot & AhrefsBot → `bot_hits` (+2) tanpa menambah pageview (+1 hanya dari pengunjung manusia), dan pageview dengan referrer Google menyimpan `search_engine=google`, `search_query="analytics privasi tanpa cookie"`.
 - `scripts/check_schema.php` → BERSIH untuk 22 tabel (MySQL & SQLite).
+
+---
+
+## Fase 8 — Laporan Kompak Berbasis Diagram & Ekspor JPG Siap Cetak `[x]`
+
+### 1. Halaman `/app/reports` jauh lebih padat
+- Semua tabel TOP-25 diganti diagram: `src/Core/Chart.php` baru menyediakan `bars()` (bulanan/jam),
+  `area()` (tren harian), `donut()` + `legend()` (devices, OS, file type, status HTTP), dan
+  `hbars()` (locales berbendera, pages-URL, browsers, connect-from, robots, keyphrase) — semuanya
+  SVG murni tanpa JS library/CDN.
+- Grid dirapatkan: `gap-2`, panel `p-2.5`, judul 9px uppercase, KPI strip 7 kartu sebaris (xl),
+  strip KPI + 18 panel dalam satu layar tanpa tabel panjang.
+- Sumbu label aman: sistem koordinat tetap 320 unit sehingga teks tidak gepeng saat panel melebar;
+  label pertama/terakhir selalu tampil (Desember tidak lagi terpotong); nilai 0 tidak lagi
+  menghasilkan batang "semu".
+
+### 2. Ekspor JPG untuk dicetak
+- `src/Services/ReportExportService.php` menyusun satu lembar **A4 landscape 1600×1131**: header
+  (branding + periode + domain), strip 7 KPI, 12 panel diagram, dan footer catatan privasi.
+- Rute baru `GET /app/reports/export?year&month&format=svg[&dl=1]` (wajib login; tamu diarahkan ke
+  `/login`) mengirim `image/svg+xml` dengan deklarasi XML, `Content-Disposition`, `nosniff`, dan
+  `no-store`.
+- Tombol **Unduh JPG** merender SVG tersebut di browser (`Image` → `canvas` → `toDataURL('image/jpeg', 0.94)`,
+  skala 2×, latar putih) lalu mengunduh `from-report-<domain>-<YYYY>-<MM>.jpg`; bila rasterisasi
+  gagal, SVG dibuka di tab baru sebagai fallback. Tombol **SVG** mengunduh vektor aslinya.
+- Tombol **Cetak** memakai `@media print`: sidebar, header (`#appHeader`), toolbar, dan toast
+  disembunyikan, grid menjadi 3 kolom, `@page A4 landscape`, dan kartu `break-inside: avoid`.
+- Panel penutup adaptif: paket berbayar mendapat *Search keyphrases*, paket Free mendapat *Days of week*.
+
+### Verifikasi
+- **Suite: 340 assertion, 340 lulus** — grup `reports` naik 38 → 57 (19 assertion baru untuk `Chart`
+  dan lembar ekspor: dimensi kanvas, jumlah SVG seimbang, panel locales, catatan privasi, fallback
+  `embed`, format ribuan, legend persen).
+- **E2E Fase 7 46/46 lulus** (label blok laporan disesuaikan dengan judul baru), admin 31/31, smoke 20 rute PASS.
+- **Ekspor diverifikasi nyata:** `GET /app/reports/export` tanpa sesi → `302 /login`; dengan sesi →
+  `200 image/svg+xml`, 33 KB, XML valid (diparse ulang), dan berhasil dirasterisasi menjadi PNG
+  (renderer independen) — 1 lembar + 12 panel, semua SVG tertutup rapi.
+

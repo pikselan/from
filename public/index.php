@@ -275,6 +275,34 @@ if ($uriPath === '/app' || str_starts_with($uriPath, '/app/') || $routeParam ===
     $appUrl = \From\Services\SettingsService::appUrl();
     $paymentSettings = \From\Services\SettingsService::payment();
 
+    // ------------------------------------------------------------------------
+    // Ekspor laporan bulanan (SVG untuk diunduh / dirasterisasi menjadi JPG).
+    // ------------------------------------------------------------------------
+    if ($section === 'reports/export') {
+        $exportYear = max(2000, min(2100, (int) ($_GET['year'] ?? gmdate('Y'))));
+        $exportMonth = (int) ($_GET['month'] ?? gmdate('n'));
+        if ($exportMonth < 1 || $exportMonth > 12) {
+            $exportMonth = (int) gmdate('n');
+        }
+        if ($activeSite === null) {
+            http_response_code(404);
+            header('Content-Type: text/plain; charset=utf-8');
+            echo 'Belum ada domain aktif untuk diekspor.';
+            exit;
+        }
+        $exportReport = \From\Services\ReportService::build(
+            (int) $activeSite['id'],
+            $exportYear,
+            $exportMonth,
+            (string) ($plan['code'] ?? 'free')
+        );
+        $exportSvg = \From\Services\ReportExportService::visual($exportReport, $activeSite);
+        $exportSlug = trim((string) preg_replace('/[^a-z0-9.]+/', '-', strtolower((string) $activeSite['domain'])), '-') ?: 'situs';
+        $exportName = 'laporan-' . $exportSlug . '-' . $exportYear . '-' . sprintf('%02d', $exportMonth) . '.svg';
+        \From\Services\ReportExportService::emit($exportSvg, $exportName, isset($_GET['dl']));
+        exit;
+    }
+
     // Render active dashboard section inside layout
     ob_start();
     $pageTitle = 'Dashboard';
@@ -356,6 +384,7 @@ if ($uriPath === '/app' || str_starts_with($uriPath, '/app/') || $routeParam ===
                 'plan' => $plan,
                 'subscription' => $subscription,
                 'usage' => $usage,
+                'appUrl' => $appUrl,
             ]);
             break;
     }

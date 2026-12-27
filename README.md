@@ -16,7 +16,9 @@
    - Auth lengkap (Register, Login, Logout, Reset Password), proteksi CSRF di seluruh form & mutasi API, enkripsi AES-256-GCM untuk rahasia sensitif (webhook URL/secret), dan Audit Log untuk aksi krusial.
    - Manajemen domain multi-tenant, `site_key` 16 karakter unik, dan zona waktu per domain (default `Asia/Jakarta`).
    - Metrik *real-time* (5 menit terakhir), Unique Visitors, Total Pageviews, Bounce Rate, Avg Active Duration, dimensi bertingkat paket (Pages, Countries, Device, Referrers, OS, Browser, UTM, Cities, Custom Events), filter tanggal (`Hari ini`, `7 Hari`, `30 Hari`, `Custom`), export **CSV** (Starter/Premium) & **`.xlsx`** murni PHP (Premium), serta *read-only share link* dengan watermark (Starter/Premium).
-   - **Laporan lengkap gaya AWStats** (`/app/reports`) dengan pemilih bulan & tahun: summary, monthly history 12 bulan, days of month, days of week, distribusi jam, Locales TOP 25 **berbendera negara**, Hosts (visitor hash teranonimkan), Authenticated users (kosong by design), Robots/spiders TOP 25, visit duration, file type, downloads, Pages-URL TOP 25, OS, browsers, devices, connect-from, search keyphrases & keywords, serta HTTP status codes — semuanya dalam grid padat.
+   - **Laporan lengkap gaya AWStats** (`/app/reports`) dengan pemilih bulan & tahun: summary, monthly history 12 bulan, days of month, days of week, distribusi jam, Locales TOP 25 **berbendera negara**, Hosts (visitor hash teranonimkan), Authenticated users (kosong by design), Robots/spiders TOP 25, visit duration, file type, downloads, Pages-URL TOP 25, OS, browsers, devices, connect-from, search keyphrases & keywords, serta HTTP status codes.
+   - **Tampilan laporan berbasis diagram + siap cetak:** tabel panjang diganti grafik SVG murni (`src/Core/Chart.php` — bar, area, donut + legenda, bar horizontal) dalam grid 4 kolom yang rapat, tanpa JS library atau CDN.
+   - **Ekspor gambar JPG untuk dicetak:** tombol *Unduh JPG* merender laporan satu halaman (A4 landscape 1600×1131) dari endpoint `/app/reports/export?year=YYYY&month=M` lalu merasterisasinya di browser (`canvas.toDataURL('image/jpeg', 0.94)`, skala 2×), sedangkan tautan **SVG** mengunduh vektor aslinya. Tersedia pula tombol *Cetak* dengan stylesheet `@media print` (sidebar/header/toolbar disembunyikan, grid 3 kolom, `@page A4 landscape`).
 
 3. **Diagnostik & Monitoring Terpadu (SSRF-Protected)**
    - **SEO Diagnostic Lite:** `<title>`, meta description, canonical, robots/noindex, Open Graph, `<h1>`, `/robots.txt`, `/sitemap.xml`, serta *404/traffic hygiene* dari data kunjungan.
@@ -222,6 +224,24 @@ Nilai di database menimpa `.env`/`config/config.php`; rahasia tidak pernah dikir
 Tabel `app_settings` dan kolom `raw_events.search_engine/search_query` + tabel `bot_hits` dibuat otomatis
 pada instalasi lama lewat `src/Core/Migrations.php` (penanda versi di `storage/cache/schema-version.txt`).
 
+**Laporan bulanan & ekspor gambar**
+
+`/app/reports` menampilkan laporan gaya AWStats sebagai kumpulan diagram (SVG dibuat di server oleh
+`src/Core/Chart.php`), bukan tabel panjang — sehingga satu layar memuat 19 blok laporan.
+
+| Aksi | Endpoint / tombol | Hasil |
+| --- | --- | --- |
+| Ganti periode | `GET /app/reports?year=YYYY&month=M` | Semua blok dihitung ulang untuk bulan tersebut (UTC) |
+| **Unduh JPG** | tombol di toolbar | Satu lembar A4 landscape dirender dari `/app/reports/export`, dirasterisasi di browser menjadi JPEG 2× (siap dicetak/dikirim) |
+| Unduh SVG | `GET /app/reports/export?year&month&format=svg&dl=1` | Vektor asli (bisa diedit di Inkscape/Illustrator) |
+| Cetak | tombol *Cetak* | `window.print()` + `@media print`: sidebar, header, dan toolbar disembunyikan, grid menjadi 3 kolom, `@page A4 landscape` |
+
+Lembar ekspor (`src/Services/ReportExportService.php`) berisi 12 panel: monthly history, days of month,
+hours, devices, OS, browsers, locales berbendera, pages-URL, connect-from, HTTP status, robots, serta
+keyphrase pencarian (atau days of week untuk paket Free). Tidak ada resource eksternal di dalam SVG,
+jadi hasil rasterisasi tidak pernah bergantung pada layanan pihak ketiga; IP pengunjung tetap tidak
+disimpan dan catatan privasi ikut tercetak di footer lembar.
+
 **Guard rail keamanan**
 
 - Setiap POST wajib CSRF; token salah → redirect dengan pesan, tidak ada perubahan data.
@@ -236,7 +256,7 @@ pada instalasi lama lewat `src/Core/Migrations.php` (penanda versi di `storage/c
 Suite pengujian utama berjalan **offline** memakai database SQLite sekali-pakai (`storage/testsuite-<pid>.db`) sehingga tidak pernah menyentuh data produksi:
 
 ```bash
-php tests/run_tests.php                 # seluruh suite (>= 180 assertion)
+php tests/run_tests.php                 # seluruh suite (>= 340 assertion)
 php tests/run_tests.php --verbose       # tampilkan semua assertion
 php tests/run_tests.php --group=core    # schema|core|plans|auth|sites|analytics|billing|monitoring|audits|settings|admin|config|reports
 
@@ -244,7 +264,7 @@ php tests/run_tests.php --group=core    # schema|core|plans|auth|sites|analytics
 node tools/php-wasm-runner.js cli tests/run_tests.php
 ```
 
-Cakupan: integritas skema (backtick berpasangan, prefix indeks, paritas kolom MySQL↔SQLite, tipe foreign key), enkripsi AES-256-GCM & masking, blokir SSRF (IPv4/IPv6/metadata/redirect), matriks paket & Aturan Downgrade (Invariant #6), auth/API key read-only, CRUD domain & share link, roll-up + analitik + export CSV/`.xlsx`, idempotensi `payment_logs` & HMAC webhook billing, klasifikasi uptime + cooldown alert, analyzer SEO (`analyzeHtml`) dan grading header keamanan (A–F), batas seat tim, konsol superadmin (promote/demote, suspensi + pencabutan API key, kunci domain, guard rail anti lock-out, kelengkapan audit `admin.*`), konfigurasi aplikasi (validasi email/URL/select/allowlist IP, enkripsi & hapus rahasia), serta laporan AWStats-style (ringkasan, jam/hari, locales, robot, durasi, file type, downloads, search keyphrase/keyword, status HTTP, gating paket).
+Cakupan: integritas skema (backtick berpasangan, prefix indeks, paritas kolom MySQL↔SQLite, tipe foreign key), enkripsi AES-256-GCM & masking, blokir SSRF (IPv4/IPv6/metadata/redirect), matriks paket & Aturan Downgrade (Invariant #6), auth/API key read-only, CRUD domain & share link, roll-up + analitik + export CSV/`.xlsx`, idempotensi `payment_logs` & HMAC webhook billing, klasifikasi uptime + cooldown alert, analyzer SEO (`analyzeHtml`) dan grading header keamanan (A–F), batas seat tim, konsol superadmin (promote/demote, suspensi + pencabutan API key, kunci domain, guard rail anti lock-out, kelengkapan audit `admin.*`), konfigurasi aplikasi (validasi email/URL/select/allowlist IP, enkripsi & hapus rahasia), laporan AWStats-style (ringkasan, jam/hari, locales, robot, durasi, file type, downloads, search keyphrase/keyword, status HTTP, gating paket), serta generator grafik SVG (`Chart`: bar/area/donut/legend, posisi `embed`, empty state) dan lembar ekspor A4 (`ReportExportService`: 12 panel, panel penutup adaptif paket, escapement XML).
 
 Untuk menguji probe uptime/audit yang butuh target HTTP nyata, sediakan stub deterministik:
 

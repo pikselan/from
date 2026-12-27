@@ -189,7 +189,7 @@ $navItems = [
     <!-- Main Workspace -->
     <div class="flex flex-1 flex-col min-w-0">
         <!-- Top Header -->
-        <header class="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-slate-200 bg-white/90 px-4 backdrop-blur sm:px-6 dark:border-slate-800 dark:bg-[#0e1614]/90">
+        <header id="appHeader" class="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-slate-200 bg-white/90 px-4 backdrop-blur sm:px-6 dark:border-slate-800 dark:bg-[#0e1614]/90">
             <div class="flex items-center gap-3 min-w-0">
                 <button id="sidebarOpenBtn" type="button" class="rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 lg:hidden" aria-label="Buka Menu">
                     <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
