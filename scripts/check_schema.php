@@ -115,15 +115,15 @@ if ($prefixInside > 0) {
 $mysqlTables = $parseMysql($mysqlSql);
 $sqliteTables = $parseSqlite($sqliteSql);
 
-if (count($mysqlTables) !== 22) {
-    $fail('database.sql: jumlah tabel ' . count($mysqlTables) . ' (diharapkan 22)');
+if (count($mysqlTables) !== 28) {
+    $fail('database.sql: jumlah tabel ' . count($mysqlTables) . ' (diharapkan 28)');
 } else {
-    $ok('database.sql mendefinisikan 22 tabel');
+    $ok('database.sql mendefinisikan 28 tabel');
 }
-if (count($sqliteTables) !== 22) {
-    $fail('schema_sqlite.sql: jumlah tabel ' . count($sqliteTables) . ' (diharapkan 22)');
+if (count($sqliteTables) !== 28) {
+    $fail('schema_sqlite.sql: jumlah tabel ' . count($sqliteTables) . ' (diharapkan 28)');
 } else {
-    $ok('schema_sqlite.sql mendefinisikan 22 tabel');
+    $ok('schema_sqlite.sql mendefinisikan 28 tabel');
 }
 
 // 3. Paritas tabel & kolom antar engine
@@ -190,7 +190,7 @@ if ($ddlOnly) {
         if ($missing !== []) {
             $fail('tabel belum ada di database: ' . implode(', ', $missing) . ' — import database/database.sql terlebih dahulu');
         } else {
-            $ok('seluruh 22 tabel tersedia di database tujuan');
+            $ok('seluruh 28 tabel tersedia di database tujuan');
         }
 
         if ($missing === []) {

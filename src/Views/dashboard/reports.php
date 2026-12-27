@@ -2,16 +2,15 @@
 
 declare(strict_types=1);
 
-use From\Core\Chart;
 use From\Core\Security;
 use From\Services\ReportService;
 
 /** @var array<string, mixed> $report */
 /** @var list<int> $reportYears */
-/** @var array<string, mixed> $activeSite */
-/** @var array<string, mixed> $plan */
+/** @var array<string, mixed>|null $activeSite */
 
-$num = static fn(int|string $n): string => number_format((int) $n, 0, ',', '.');
+$num = static fn(int|float $n): string => number_format((float) $n, 0, ',', '.');
+$dec = static fn(int|float $n): string => number_format((float) $n, (fmod((float) $n, 1.0) === 0.0 ? 0 : 1), ',', '.');
 $flagOf = static function (string $code): string {
     $code = strtoupper(preg_replace('/[^A-Za-z]/', '', $code) ?? '');
     if (strlen($code) !== 2 || $code === 'XX') {
@@ -28,43 +27,138 @@ $countryNames = [
 ];
 $duration = static function (int $seconds): string {
     if ($seconds <= 0) {
-        return '0d';
+        return '0 detik';
     }
     if ($seconds < 60) {
-        return $seconds . 'd';
+        return $seconds . ' detik';
     }
     $minutes = intdiv($seconds, 60);
-    return $seconds % 60 === 0 ? $minutes . 'm' : $minutes . 'm ' . ($seconds % 60) . 'd';
+    $rest = $seconds % 60;
+    return $rest === 0 ? $minutes . ' menit' : $minutes . 'm ' . $rest . 'd';
 };
+$palette = ['#059669', '#0ea5e9', '#8b5cf6', '#f59e0b', '#ef4444', '#14b8a6', '#6366f1', '#64748b'];
 
 $period = $report['period'];
 $summary = $report['summary'];
-$siteDomain = (string) ($activeSite['domain'] ?? '');
+$gates = $report['plan_gates'];
+$siteDomain = (string) ($activeSite['domain'] ?? 'belum ada domain');
+$totalPageviews = max(1, (int) $summary['pageviews']);
 $exportBase = '/app/reports/export?year=' . (int) $period['year'] . '&month=' . (int) $period['month']
     . ($activeSite !== null ? '&site_id=' . (int) $activeSite['id'] : '');
 
+/** Baris meter: label + batang + angka + persen (parameter selalu terbaca). */
+$meter = static function (array $rows, string $labelKey, string $valueKey, int $limit = 6, ?callable $labeler = null) use ($num, $palette): string {
+    $rows = array_slice($rows, 0, $limit);
+    if ($rows === []) {
+        return '<p class="py-2 text-[11px] text-slate-400">Belum ada data pada periode ini.</p>';
+    }
+    $max = 1;
+    $total = 0;
+    foreach ($rows as $row) {
+        $max = max($max, (int) ($row[$valueKey] ?? 0));
+        $total += (int) ($row[$valueKey] ?? 0);
+    }
+    $html = '<ul class="space-y-1.5">';
+    foreach ($rows as $index => $row) {
+        $value = (int) ($row[$valueKey] ?? 0);
+        $width = max(1.5, ($value / $max) * 100);
+        $label = $labeler !== null ? $labeler($row) : (string) ($row[$labelKey] ?? '');
+        $pct = $total > 0 ? round(($value / $total) * 100, 1) : 0.0;
+        $html .= '<li class="flex items-center gap-2">'
+            . '<span class="w-[42%] shrink-0 truncate text-[11px] text-slate-600 dark:text-slate-300" title="' . Security::e($label) . '">' . Security::e($label) . '</span>'
+            . '<span class="relative h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">'
+            . '<span class="absolute inset-y-0 left-0 rounded-full" style="width:' . number_format($width, 1, '.', '') . '%;background:' . $palette[$index % count($palette)] . '"></span></span>'
+            . '<span class="w-12 shrink-0 text-right text-[11px] font-medium tabular-nums text-slate-700 dark:text-slate-200">' . $num($value) . '</span>'
+            . '<span class="w-10 shrink-0 text-right text-[10px] tabular-nums text-slate-400">' . number_format($pct, 1, ',', '.') . '%</span>'
+            . '</li>';
+    }
+    return $html . '</ul>';
+};
+
+$monthRows = $report['monthly_history'];
+$dayRows = array_values($report['days_of_month']);
+$hourRows = $report['hours'];
 $localeRows = [];
 foreach ($report['locales'] as $row) {
     $code = strtoupper((string) $row['code']);
     $localeRows[] = [
-        'label' => $flagOf($code) . ' ' . ($countryNames[$code] ?? ($code === 'XX' ? 'Tidak diketahui' : $code)),
+        'flag' => $flagOf($code) . ' ',
+        'label' => ($countryNames[$code] ?? ($code === 'XX' ? 'Tidak diketahui' : $code)),
         'hits' => (int) $row['hits'],
     ];
 }
-$durationRows = array_map(static fn(array $r): array => ['label' => (string) $r['label'], 'hits' => (int) $r['sessions']], $report['durations']);
-$fileRows = array_map(static fn(array $r): array => ['label' => '.' . (string) $r['type'], 'hits' => (int) $r['hits']], $report['file_types']);
-$statusRows = array_map(static fn(array $r): array => ['label' => (string) $r['label'], 'hits' => (int) $r['hits']], $report['http_status']);
-$dowRows = array_map(static fn(array $r): array => ['label' => (string) $r['weekday'], 'hits' => (int) $r['pageviews']], $report['days_of_week']);
-$monthRows = array_map(static fn(array $r): array => [
-    'label' => mb_substr((string) $r['label'], 0, 3) . ' ' . mb_substr((string) $r['label'], -2),
-    'value' => (int) $r['pageviews'],
-], $report['monthly_history']);
-$dayRows = [];
-foreach ($report['days_of_month'] as $date => $row) {
-    $dayRows[] = ['label' => (string) $row['day'], 'value' => (int) $row['pageviews']];
+$charts = [
+    'monthly' => [
+        'type' => 'bar',
+        'label' => 'Pageview',
+        'labels' => array_map(static fn(array $r): string => mb_substr((string) $r['label'], 0, 3) . ' ' . mb_substr((string) $r['label'], -2), $monthRows),
+        'values' => array_map(static fn(array $r): int => (int) $r['pageviews'], $monthRows),
+    ],
+    'days' => [
+        'type' => 'line',
+        'label' => 'Pageview harian',
+        'labels' => array_map(static fn(array $r): string => (string) $r['day'], $dayRows),
+        'values' => array_map(static fn(array $r): int => (int) $r['pageviews'], $dayRows),
+    ],
+    'hours' => [
+        'type' => 'bar',
+        'label' => 'Pageview per jam (UTC)',
+        'labels' => array_map(static fn(array $r): string => sprintf('%02d', (int) $r['hour']), $hourRows),
+        'values' => array_map(static fn(array $r): int => (int) $r['pageviews'], $hourRows),
+    ],
+    'devices' => [
+        'type' => 'doughnut',
+        'label' => 'Device',
+        'labels' => array_map(static fn(array $r): string => ucfirst((string) $r['label']), $report['devices']),
+        'values' => array_map(static fn(array $r): int => (int) $r['hits'], $report['devices']),
+    ],
+    'os' => [
+        'type' => 'doughnut',
+        'label' => 'OS',
+        'labels' => array_map(static fn(array $r): string => (string) $r['label'], $report['os']),
+        'values' => array_map(static fn(array $r): int => (int) $r['hits'], $report['os']),
+    ],
+    'status' => [
+        'type' => 'doughnut',
+        'label' => 'HTTP status',
+        'labels' => array_map(static fn(array $r): string => (string) $r['label'], $report['http_status']),
+        'values' => array_map(static fn(array $r): int => (int) $r['hits'], $report['http_status']),
+    ],
+    'filetype' => [
+        'type' => 'doughnut',
+        'label' => 'File type',
+        'labels' => array_map(static fn(array $r): string => '.' . (string) $r['type'], $report['file_types']),
+        'values' => array_map(static fn(array $r): int => (int) $r['hits'], $report['file_types']),
+    ],
+    'dow' => [
+        'type' => 'bar',
+        'label' => 'Pageview per hari',
+        'labels' => array_map(static fn(array $r): string => (string) $r['weekday'], $report['days_of_week']),
+        'values' => array_map(static fn(array $r): int => (int) $r['pageviews'], $report['days_of_week']),
+    ],
+];
+
+$monthPeak = null;
+foreach ($monthRows as $row) {
+    if ($monthPeak === null || (int) $row['pageviews'] > (int) $monthPeak['pageviews']) {
+        $monthPeak = $row;
+    }
 }
-$hourRows = array_map(static fn(array $r): array => ['label' => sprintf('%02d', (int) $r['hour']), 'value' => (int) $r['pageviews']], $report['hours']);
-$hasData = (int) $summary['pageviews'] > 0 || (int) $summary['bots'] > 0;
+$dayPeak = null;
+foreach ($dayRows as $row) {
+    if ($dayPeak === null || (int) $row['pageviews'] > (int) $dayPeak['pageviews']) {
+        $dayPeak = $row;
+    }
+}
+$avgPerDay = count($dayRows) > 0 ? (int) round($totalPageviews / count($dayRows)) : 0;
+$hourPeak = null;
+foreach ($hourRows as $row) {
+    if ($hourPeak === null || (int) $row['pageviews'] > (int) $hourPeak['pageviews']) {
+        $hourPeak = $row;
+    }
+}
+$deviceTotal = array_sum(array_map(static fn(array $r): int => (int) $r['hits'], $report['devices']));
+$topDevice = $report['devices'][0] ?? null;
 ?>
 
 <style>
@@ -72,28 +166,28 @@ $hasData = (int) $summary['pageviews'] > 0 || (int) $summary['bots'] > 0;
         #appSidebar, #sidebarBackdrop, #appHeader, #reportToolbar, #toastContainer, #notifDropdown { display: none !important; }
         body { background: #fff !important; }
         main { padding: 0 !important; max-width: none !important; }
-        .from-card { box-shadow: none !important; border: 1px solid #e2e8f0 !important; break-inside: avoid; }
-        .report-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
-        @page { size: A4 landscape; margin: 8mm; }
+        .report-card { box-shadow: none !important; border: 1px solid #e2e8f0 !important; break-inside: avoid; }
+        .report-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+        @page { size: A4 portrait; margin: 8mm; }
     }
 </style>
 
-<div class="mb-3 flex flex-wrap items-end justify-between gap-2">
+<div class="mb-4 flex flex-wrap items-end justify-between gap-3">
     <div>
-        <h1 class="text-base font-bold text-slate-900 dark:text-white">Periode <?= Security::e((string) $period['label']) ?></h1>
-        <p class="text-[10px] text-slate-500 dark:text-slate-400">
+        <h1 class="text-lg font-bold text-slate-900 dark:text-white">Periode <?= Security::e((string) $period['label']) ?></h1>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400">
             <?= Security::e($siteDomain) ?> · retensi data mentah <?= (int) $period['retention_days'] ?> hari ·
             <?= Security::e((string) $summary['first_seen']) ?> → <?= Security::e((string) $summary['last_seen']) ?> UTC
         </p>
     </div>
-    <div id="reportToolbar" class="flex flex-wrap items-end gap-1.5">
-        <form method="get" action="/app/reports" class="flex items-end gap-1.5">
-            <select name="month" class="from-input py-1 text-[11px]" aria-label="Bulan">
+    <div id="reportToolbar" class="flex flex-wrap items-end gap-2">
+        <form method="get" action="/app/reports" class="flex items-end gap-2">
+            <select name="month" class="from-input py-1.5 text-xs" aria-label="Bulan">
                 <?php for ($m = 1; $m <= 12; $m++): ?>
                     <option value="<?= $m ?>" <?= (int) $period['month'] === $m ? 'selected' : '' ?>><?= Security::e(ReportService::monthLabel($m)) ?></option>
                 <?php endfor; ?>
             </select>
-            <select name="year" class="from-input py-1 text-[11px]" aria-label="Tahun">
+            <select name="year" class="from-input py-1.5 text-xs" aria-label="Tahun">
                 <?php foreach ($reportYears as $year): ?>
                     <option value="<?= (int) $year ?>" <?= (int) $period['year'] === (int) $year ? 'selected' : '' ?>><?= (int) $year ?></option>
                 <?php endforeach; ?>
@@ -101,280 +195,460 @@ $hasData = (int) $summary['pageviews'] > 0 || (int) $summary['bots'] > 0;
                     <option value="<?= (int) $period['year'] ?>" selected><?= (int) $period['year'] ?></option>
                 <?php endif; ?>
             </select>
-            <button type="submit" class="from-btn-primary py-1 text-[11px]">Tampilkan</button>
+            <button type="submit" class="from-btn-primary py-1.5 text-xs">Tampilkan</button>
         </form>
-        <button type="button" id="exportJpgBtn" class="from-btn-secondary py-1 text-[11px]">Unduh JPG</button>
-        <a href="<?= Security::e($exportBase) ?>&amp;format=svg&amp;dl=1" class="from-btn-secondary py-1 text-[11px]">SVG</a>
-        <button type="button" id="printBtn" class="from-btn-secondary py-1 text-[11px]">Cetak</button>
+        <button type="button" id="exportJpgBtn" class="from-btn-primary py-1.5 text-xs">Unduh JPG (A4 portrait)</button>
+        <a href="<?= Security::e($exportBase) ?>&amp;format=svg&amp;dl=1" class="from-btn-secondary py-1.5 text-xs">SVG</a>
+        <button type="button" id="printBtn" class="from-btn-secondary py-1.5 text-xs">Cetak</button>
     </div>
 </div>
 
-<?php if (!$hasData): ?>
-    <div class="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-[11px] text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+<?php if ((int) $summary['pageviews'] === 0 && (int) $summary['bots'] === 0): ?>
+    <div class="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
         Belum ada data untuk periode ini. Data mentah hanya disimpan sesuai retensi paket —
         coba pilih bulan berjalan atau cek pemasangan snippet.
     </div>
 <?php endif; ?>
 
-<!-- KPI strip -->
-<div class="mb-2 grid grid-cols-2 gap-1.5 sm:grid-cols-4 xl:grid-cols-7">
+<div class="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">
     <?php
     $kpis = [
-        ['Pageview', $num($summary['pageviews']), 'text-slate-900 dark:text-white'],
-        ['Visitor', $num($summary['unique_visitors']), 'text-slate-900 dark:text-white'],
-        ['Sesi', $num($summary['sessions']), 'text-slate-900 dark:text-white'],
-        ['Hal/sesi', (string) $summary['pages_per_session'], 'text-slate-900 dark:text-white'],
-        ['Durasi', $duration((int) $summary['avg_duration_sec']), 'text-slate-900 dark:text-white'],
-        ['404', $num($summary['not_found']), (int) $summary['not_found'] > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'],
-        ['Bot', $num($summary['bots']), 'text-slate-500 dark:text-slate-400'],
+        ['Pageview', $num((int) $summary['pageviews'])],
+        ['Visitor unik', $num((int) $summary['unique_visitors'])],
+        ['Sesi', $num((int) $summary['sessions'])],
+        ['Halaman/sesi', $dec((float) $summary['pages_per_session'])],
+        ['Durasi rata-rata', $duration((int) $summary['avg_duration_sec'])],
+        ['Halaman 404', $num((int) $summary['not_found'])],
+        ['Hit bot', $num((int) $summary['bots'])],
+        ['Rata-rata/hari', $num($avgPerDay)],
     ];
     foreach ($kpis as $kpi): ?>
-        <div class="from-card px-2.5 py-1.5">
+        <div class="report-card from-card px-3 py-2.5">
             <div class="text-[9px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500"><?= Security::e($kpi[0]) ?></div>
-            <div class="text-sm font-bold tabular-nums <?= $kpi[2] ?>"><?= Security::e($kpi[1]) ?></div>
+            <div class="mt-0.5 text-base font-bold tabular-nums text-slate-900 dark:text-white"><?= Security::e($kpi[1]) ?></div>
         </div>
     <?php endforeach; ?>
 </div>
 
-<div class="report-grid grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-4">
+<div class="report-grid grid grid-cols-1 gap-3 lg:grid-cols-2 xl:grid-cols-3">
 
-    <!-- Monthly history -->
-    <section class="from-card p-2.5 xl:col-span-2">
-        <h2 class="mb-1 flex items-center justify-between text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            <span>Monthly history</span>
-            <span class="font-normal normal-case text-slate-400">12 bulan · pageview</span>
-        </h2>
-        <?= Chart::bars($monthRows, 84) ?>
-    </section>
-
-    <!-- Devices donut -->
-    <section class="from-card p-2.5">
-        <h2 class="mb-1 text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Devices</h2>
-        <div class="flex items-center gap-2">
-            <?= Chart::donut($report['devices'], 'label', 'hits', 76, 4) ?>
-            <?= Chart::legend($report['devices'], 'label', 'hits', 4) ?>
+    <section class="report-card from-card p-4 xl:col-span-2">
+        <div class="mb-3 flex items-start justify-between gap-2">
+            <div>
+                <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Monthly history</h2>
+                <p class="mt-0.5 text-[10px] text-slate-400">pageview 12 bulan terakhir</p>
+            </div>
+            <p class="text-right text-[10px] text-slate-400">tertinggi<br><span class="text-[12px] font-semibold text-slate-700 dark:text-slate-200"><?= $monthPeak !== null ? Security::e((string) $monthPeak['label']) . ' · ' . $num((int) $monthPeak['pageviews']) : '—' ?></span></p>
+        </div>
+        <div class="relative h-48"><canvas id="chart-monthly"></canvas></div>
+        <div class="mt-3 flex flex-wrap gap-1.5">
+            <?php foreach ($monthRows as $row): ?>
+                <span class="rounded bg-slate-50 px-1.5 py-0.5 text-[10px] tabular-nums text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
+                    <?= Security::e(mb_substr((string) $row['label'], 0, 3)) ?> <?= $num((int) $row['pageviews']) ?>
+                </span>
+            <?php endforeach; ?>
         </div>
     </section>
 
-    <!-- HTTP status donut -->
-    <section class="from-card p-2.5">
-        <h2 class="mb-1 text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">HTTP status</h2>
-        <div class="flex items-center gap-2">
-            <?= Chart::donut($statusRows, 'label', 'hits', 76, 4) ?>
-            <?= Chart::legend($statusRows, 'label', 'hits', 4) ?>
+    <section class="report-card from-card p-4">
+        <div class="mb-3">
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Devices</h2>
+            <p class="mt-0.5 text-[10px] text-slate-400"><?= $num($deviceTotal) ?> sesi perangkat<?= $topDevice !== null ? ' · terbanyak ' . Security::e(ucfirst((string) $topDevice['label'])) : '' ?></p>
         </div>
+        <div class="relative h-48"><canvas id="chart-devices"></canvas></div>
     </section>
 
-    <!-- Days of month -->
-    <section class="from-card p-2.5 xl:col-span-2">
-        <h2 class="mb-1 flex items-center justify-between text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            <span>Days of month</span>
-            <span class="font-normal normal-case text-slate-400">tren harian</span>
-        </h2>
-        <?= Chart::area($dayRows, 72) ?>
-    </section>
-
-    <!-- Days of week -->
-    <section class="from-card p-2.5">
-        <h2 class="mb-1 text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Days of week</h2>
-        <?= Chart::hbars($dowRows, 'label', 'hits', 7) ?>
-    </section>
-
-    <!-- Visit duration -->
-    <section class="from-card p-2.5">
-        <h2 class="mb-1 text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Visit duration</h2>
-        <?= Chart::hbars($durationRows, 'label', 'hits', 6) ?>
-    </section>
-
-    <!-- Hours -->
-    <section class="from-card p-2.5 xl:col-span-2">
-        <h2 class="mb-1 flex items-center justify-between text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            <span>Hours (UTC)</span>
-            <span class="font-normal normal-case text-slate-400">distribusi 24 jam</span>
-        </h2>
-        <?= Chart::bars($hourRows, 72) ?>
-    </section>
-
-    <!-- Locales -->
-    <section class="from-card p-2.5">
-        <h2 class="mb-1 text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Locales (TOP <?= ReportService::TOP ?>)</h2>
-        <?= Chart::hbars($localeRows, 'label', 'hits', 8) ?>
-    </section>
-
-    <!-- OS -->
-    <section class="from-card p-2.5">
-        <h2 class="mb-1 text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Operating systems</h2>
-        <div class="flex items-center gap-2">
-            <?= Chart::donut($report['os'], 'label', 'hits', 76, 5) ?>
-            <?= Chart::legend($report['os'], 'label', 'hits', 5) ?>
+    <section class="report-card from-card p-4 xl:col-span-2">
+        <div class="mb-3 flex items-start justify-between gap-2">
+            <div>
+                <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Days of month</h2>
+                <p class="mt-0.5 text-[10px] text-slate-400">tren pageview tanggal 1–<?= count($dayRows) ?> · rata-rata <?= $num($avgPerDay) ?>/hari</p>
+            </div>
+            <p class="text-right text-[10px] text-slate-400">puncak<br><span class="text-[12px] font-semibold text-slate-700 dark:text-slate-200"><?= $dayPeak !== null ? $num((int) $dayPeak['pageviews']) . ' · tgl ' . (int) $dayPeak['day'] : '—' ?></span></p>
         </div>
+        <div class="relative h-48"><canvas id="chart-days"></canvas></div>
     </section>
 
-    <!-- Browsers -->
-    <section class="from-card p-2.5">
-        <h2 class="mb-1 text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Browsers</h2>
-        <?= Chart::hbars($report['browsers'], 'label', 'hits', 6) ?>
-    </section>
-
-    <!-- Connect from -->
-    <section class="from-card p-2.5">
-        <h2 class="mb-1 text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Connect to site from</h2>
-        <?= Chart::hbars($report['connect_from'], 'label', 'hits', 6) ?>
-    </section>
-
-    <!-- File type -->
-    <section class="from-card p-2.5">
-        <h2 class="mb-1 text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">File type</h2>
-        <div class="flex items-center gap-2">
-            <?= Chart::donut($fileRows, 'label', 'hits', 76, 5) ?>
-            <?= Chart::legend($fileRows, 'label', 'hits', 5) ?>
+    <section class="report-card from-card p-4">
+        <div class="mb-3">
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Operating systems</h2>
+            <p class="mt-0.5 text-[10px] text-slate-400"><?= $num(array_sum(array_map(static fn(array $r): int => (int) $r['hits'], $report['os']))) ?> sesi</p>
         </div>
+        <div class="relative h-48"><canvas id="chart-os"></canvas></div>
     </section>
 
-    <!-- Pages URL -->
-    <section class="from-card p-2.5 xl:col-span-2">
-        <h2 class="mb-1 text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pages-URL (TOP <?= ReportService::TOP ?>)</h2>
-        <?php
-        $pageRows = array_map(static fn(array $r): array => ['label' => (string) $r['path'], 'hits' => (int) $r['hits']], $report['pages_url']);
-        echo Chart::hbars($pageRows, 'label', 'hits', 8);
-        ?>
+    <section class="report-card from-card p-4 xl:col-span-2">
+        <div class="mb-3 flex items-start justify-between gap-2">
+            <div>
+                <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Hours (UTC)</h2>
+                <p class="mt-0.5 text-[10px] text-slate-400">distribusi 24 jam</p>
+            </div>
+            <p class="text-right text-[10px] text-slate-400">jam tersibuk<br><span class="text-[12px] font-semibold text-slate-700 dark:text-slate-200"><?= $hourPeak !== null ? sprintf('%02d:00', (int) $hourPeak['hour']) . ' · ' . $num((int) $hourPeak['pageviews']) : '—' ?></span></p>
+        </div>
+        <div class="relative h-44"><canvas id="chart-hours"></canvas></div>
     </section>
 
-    <!-- Downloads -->
-    <section class="from-card p-2.5">
-        <h2 class="mb-1 text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Downloads</h2>
-        <?php if ($report['downloads'] === []): ?>
-            <p class="py-3 text-center text-[10px] text-slate-400">
-                <?= empty($report['plan_gates']['downloads']) ? 'Tersedia mulai paket Starter.' : 'Tidak ada unduhan.' ?>
-            </p>
-        <?php else: ?>
-            <?= Chart::hbars(array_map(static fn(array $r): array => ['label' => (string) $r['path'], 'hits' => (int) $r['hits']], $report['downloads']), 'label', 'hits', 6) ?>
-        <?php endif; ?>
+    <section class="report-card from-card p-4">
+        <div class="mb-3">
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Browsers</h2>
+            <p class="mt-0.5 text-[10px] text-slate-400">peramban terbanyak</p>
+        </div>
+        <?= $meter($report['browsers'], 'label', 'hits', 6) ?>
     </section>
 
-    <!-- Robots -->
-    <section class="from-card p-2.5">
-        <h2 class="mb-1 text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Robots / spiders</h2>
+    <section class="report-card from-card p-4">
+        <div class="mb-3">
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Days of week</h2>
+            <p class="mt-0.5 text-[10px] text-slate-400">pageview per hari dalam sepekan</p>
+        </div>
+        <div class="relative h-44"><canvas id="chart-dow"></canvas></div>
+    </section>
+
+    <section class="report-card from-card p-4">
+        <div class="mb-3">
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">HTTP status</h2>
+            <p class="mt-0.5 text-[10px] text-slate-400">404: <?= $num((int) $summary['not_found']) ?> · sisanya sukses</p>
+        </div>
+        <div class="relative h-44"><canvas id="chart-status"></canvas></div>
+    </section>
+
+    <section class="report-card from-card p-4">
+        <div class="mb-3">
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">File type</h2>
+            <p class="mt-0.5 text-[10px] text-slate-400">ekstensi paling sering diminta</p>
+        </div>
+        <div class="relative h-44"><canvas id="chart-filetype"></canvas></div>
+    </section>
+
+    <section class="report-card from-card p-4">
+        <div class="mb-3">
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Locales (TOP <?= ReportService::TOP ?>)</h2>
+            <p class="mt-0.5 text-[10px] text-slate-400">negara pengunjung</p>
+        </div>
+        <?= $meter($localeRows, 'label', 'hits', 8, static fn(array $r): string => $r['flag'] . $r['label']) ?>
+    </section>
+
+    <section class="report-card from-card p-4">
+        <div class="mb-3">
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pages-URL (TOP <?= ReportService::TOP ?>)</h2>
+            <p class="mt-0.5 text-[10px] text-slate-400">halaman paling dibuka</p>
+        </div>
+        <?= $meter($report['pages_url'], 'path', 'hits', 8) ?>
+    </section>
+
+    <section class="report-card from-card p-4">
+        <div class="mb-3">
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Connect to site from</h2>
+            <p class="mt-0.5 text-[10px] text-slate-400">sumber rujukan</p>
+        </div>
+        <?= $meter($report['connect_from'], 'label', 'hits', 7) ?>
+    </section>
+
+    <section class="report-card from-card p-4">
+        <div class="mb-3">
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Visit duration</h2>
+            <p class="mt-0.5 text-[10px] text-slate-400">rata-rata <?= $duration((int) $summary['avg_duration_sec']) ?></p>
+        </div>
+        <?= $meter($report['durations'], 'label', 'sessions', 6) ?>
+    </section>
+
+    <section class="report-card from-card p-4">
+        <div class="mb-3">
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Robots / spiders</h2>
+            <p class="mt-0.5 text-[10px] text-slate-400">bot yang dihormati</p>
+        </div>
         <?php if ($report['robots'] === []): ?>
-            <p class="py-3 text-center text-[10px] text-slate-400">Belum ada bot tercatat.</p>
+            <p class="py-2 text-[11px] text-slate-400">Belum ada bot tercatat.</p>
         <?php else: ?>
-            <?= Chart::hbars(array_map(static fn(array $r): array => ['label' => (string) $r['bot_name'], 'hits' => (int) $r['hits']], $report['robots']), 'label', 'hits', 7) ?>
+            <?= $meter($report['robots'], 'bot_name', 'hits', 7) ?>
         <?php endif; ?>
     </section>
 
-    <!-- Search keyphrases -->
-    <section class="from-card p-2.5">
-        <h2 class="mb-1 text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Search keyphrases</h2>
-        <?php if ($report['search_keyphrases'] === []): ?>
-            <p class="py-3 text-center text-[10px] text-slate-400">
-                <?= empty($report['plan_gates']['search']) ? 'Tersedia mulai paket Starter.' : 'Belum ada kunjungan pencarian.' ?>
-            </p>
+    <section class="report-card from-card p-4">
+        <div class="mb-3">
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Search engines</h2>
+            <p class="mt-0.5 text-[10px] text-slate-400">kunjungan dari mesin pencari</p>
+        </div>
+        <?php if (empty($gates['search'])): ?>
+            <p class="py-2 text-[11px] text-slate-400">Tersedia mulai paket Starter.</p>
         <?php else: ?>
-            <?= Chart::hbars(array_map(static fn(array $r): array => ['label' => (string) $r['phrase'], 'hits' => (int) $r['hits']], $report['search_keyphrases']), 'label', 'hits', 6) ?>
+            <?= $meter($report['search_engines'], 'label', 'hits', 6) ?>
         <?php endif; ?>
     </section>
 
-    <!-- Search keywords -->
-    <section class="from-card p-2.5">
-        <h2 class="mb-1 text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Search keywords</h2>
-        <?php if ($report['search_keywords'] === []): ?>
-            <p class="py-3 text-center text-[10px] text-slate-400">Belum ada kata kunci.</p>
+    <section class="report-card from-card p-4">
+        <div class="mb-3">
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Search keyphrases</h2>
+            <p class="mt-0.5 text-[10px] text-slate-400">frasa pencarian (URL penuh tidak disimpan)</p>
+        </div>
+        <?php if (empty($gates['search'])): ?>
+            <p class="py-2 text-[11px] text-slate-400">Tersedia mulai paket Starter.</p>
         <?php else: ?>
-            <div class="flex flex-wrap gap-1">
-                <?php foreach (array_slice($report['search_keywords'], 0, 14) as $row): ?>
-                    <span class="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                        <?= Security::e((string) $row['keyword']) ?><span class="ml-1 text-slate-400"><?= $num($row['hits']) ?></span>
+            <?= $meter($report['search_keyphrases'], 'phrase', 'hits', 6) ?>
+        <?php endif; ?>
+    </section>
+
+    <section class="report-card from-card p-4">
+        <div class="mb-3">
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Search keywords</h2>
+            <p class="mt-0.5 text-[10px] text-slate-400">token dari keyphrase</p>
+        </div>
+        <?php if (empty($gates['search'])): ?>
+            <p class="py-2 text-[11px] text-slate-400">Tersedia mulai paket Starter.</p>
+        <?php elseif ($report['search_keywords'] === []): ?>
+            <p class="py-2 text-[11px] text-slate-400">Belum ada kata kunci.</p>
+        <?php else: ?>
+            <div class="flex flex-wrap gap-1.5">
+                <?php foreach (array_slice($report['search_keywords'], 0, 16) as $row): ?>
+                    <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                        <?= Security::e((string) $row['keyword']) ?><span class="ml-1 font-semibold text-slate-400"><?= $num((int) $row['hits']) ?></span>
                     </span>
                 <?php endforeach; ?>
             </div>
         <?php endif; ?>
     </section>
 
-    <!-- Hosts -->
-    <section class="from-card p-2.5">
-        <h2 class="mb-1 text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Hosts (anonymized)</h2>
-        <?php if ($report['hosts'] === []): ?>
-            <p class="py-3 text-center text-[10px] text-slate-400">
-                <?= empty($report['plan_gates']['hosts']) ? 'Tersedia mulai paket Starter.' : 'Belum ada data.' ?>
-            </p>
+    <section class="report-card from-card p-4">
+        <div class="mb-3">
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Downloads</h2>
+            <p class="mt-0.5 text-[10px] text-slate-400">berkas yang diunduh</p>
+        </div>
+        <?php if (empty($gates['downloads'])): ?>
+            <p class="py-2 text-[11px] text-slate-400">Tersedia mulai paket Starter.</p>
+        <?php elseif ($report['downloads'] === []): ?>
+            <p class="py-2 text-[11px] text-slate-400">Tidak ada unduhan.</p>
         <?php else: ?>
-            <?= Chart::hbars(array_map(static fn(array $r): array => ['label' => substr((string) $r['visitor_hash'], 0, 10) . '…', 'hits' => (int) $r['hits']], $report['hosts']), 'label', 'hits', 6) ?>
-            <p class="mt-1 text-[9px] text-slate-400 dark:text-slate-500">IP mentah tidak disimpan (visitor hash harian).</p>
+            <?= $meter($report['downloads'], 'path', 'hits', 6) ?>
         <?php endif; ?>
     </section>
 
-    <!-- Authenticated users -->
-    <section class="from-card p-2.5">
-        <h2 class="mb-1 text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Authenticated users</h2>
-        <p class="text-[10px] leading-snug text-slate-500 dark:text-slate-400">
-            Kosong by design — From tidak menerima atau menyimpan identitas login pengunjung (Invariant #1).
-            Statistik tetap lengkap tanpa perlu cookie pihak ketiga.
+    <section class="report-card from-card p-4">
+        <div class="mb-3">
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Hosts (anonim)</h2>
+            <p class="mt-0.5 text-[10px] text-slate-400">visitor hash harian, IP mentah tidak disimpan</p>
+        </div>
+        <?php if (empty($gates['hosts'])): ?>
+            <p class="py-2 text-[11px] text-slate-400">Tersedia mulai paket Starter.</p>
+        <?php elseif ($report['hosts'] === []): ?>
+            <p class="py-2 text-[11px] text-slate-400">Belum ada data.</p>
+        <?php else: ?>
+            <?= $meter($report['hosts'], 'visitor_hash', 'hits', 6) ?>
+        <?php endif; ?>
+    </section>
+
+    <section class="report-card from-card p-4">
+        <div class="mb-3">
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Authenticated users</h2>
+            <p class="mt-0.5 text-[10px] text-slate-400">kosong by design</p>
+        </div>
+        <p class="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+            From tidak menerima atau menyimpan identitas login pengunjung (Invariant #1), sehingga blok ini
+            selalu kosong. Statistik tetap lengkap tanpa cookie pihak ketiga.
         </p>
     </section>
 </div>
 
-<p class="mt-2 text-[9px] text-slate-400 dark:text-slate-500">
+<?php if (!empty($vitals)): ?>
+    <section class="report-card from-card mt-3 p-4">
+        <div class="mb-3 flex items-start justify-between gap-2">
+            <div>
+                <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Core Web Vitals (RUM 30 hari)</h2>
+                <p class="mt-0.5 text-[10px] text-slate-400">Diukur di browser pengunjung tanpa cookie — p75 per metrik</p>
+            </div>
+            <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">web-vitals</span>
+        </div>
+        <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+            <?php foreach ($vitals as $vital): ?>
+                <?php
+                $badge = match ((string) $vital['rating']) {
+                    'good' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
+                    'poor' => 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300',
+                    'unknown' => 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400',
+                    default => 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
+                };
+                $display = (string) $vital['metric'] === 'cls'
+                    ? number_format((float) $vital['p75'], 3, ',', '.')
+                    : ((float) $vital['p75'] >= 1000 ? number_format((float) $vital['p75'] / 1000, 1, ',', '.') . ' s' : number_format((float) $vital['p75'], 0, ',', '.') . ' ms');
+                ?>
+                <div class="rounded-lg bg-slate-50 px-3 py-2 dark:bg-slate-800/50">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400"><?= Security::e((string) $vital['label']) ?></span>
+                        <span class="rounded-full px-1.5 py-0.5 text-[9px] font-semibold <?= $badge ?>"><?= Security::e((string) $vital['rating']) ?></span>
+                    </div>
+                    <p class="mt-1 text-sm font-bold tabular-nums text-slate-900 dark:text-white"><?= (int) $vital['samples'] > 0 ? Security::e($display) : '—' ?></p>
+                    <p class="text-[10px] text-slate-400"><?= (int) $vital['samples'] ?> sampel · good <?= (int) $vital['good'] ?> · poor <?= (int) $vital['poor'] ?></p>
+                </div>
+            <?php endforeach; ?>
+        </div>
+    </section>
+<?php endif; ?>
+
+<p class="mt-3 text-[10px] text-slate-400 dark:text-slate-500">
     Sumber: <code>raw_events</code>, <code>daily_site_stats</code>, <code>bot_hits</code> · dibuat <?= Security::e(gmdate('Y-m-d H:i')) ?> UTC ·
-    Ekspor JPG dirender di browser dari data yang sama (tanpa layanan pihak ketiga).
+    grafik dirender lokal dengan Chart.js (tanpa CDN) dan angka mentah selalu ditampilkan di samping setiap grafik.
 </p>
 
+<script type="application/json" id="report-chart-data"><?= json_encode($charts, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?></script>
+<script src="/assets/vendor/chart.umd.js"></script>
 <script>
     (function () {
+        var el = document.getElementById('report-chart-data');
         var exportUrl = <?= json_encode($exportBase . '&format=svg', JSON_UNESCAPED_SLASHES) ?>;
         var fileName = <?= json_encode('from-report-' . $siteDomain . '-' . $period['year'] . '-' . sprintf('%02d', $period['month']) . '.jpg', JSON_UNESCAPED_SLASHES) ?>;
         var jpgBtn = document.getElementById('exportJpgBtn');
         var printBtn = document.getElementById('printBtn');
+        var palette = ['#059669', '#0ea5e9', '#8b5cf6', '#f59e0b', '#ef4444', '#14b8a6', '#6366f1', '#64748b'];
 
         if (printBtn) {
             printBtn.addEventListener('click', function () { window.print(); });
         }
-        if (!jpgBtn) {
-            return;
-        }
-        jpgBtn.addEventListener('click', function () {
-            var original = jpgBtn.textContent;
-            jpgBtn.disabled = true;
-            jpgBtn.textContent = 'Menyiapkan…';
 
-            fetch(exportUrl, { credentials: 'same-origin' })
-                .then(function (response) {
-                    if (!response.ok) { throw new Error('HTTP ' + response.status); }
-                    return response.text();
-                })
-                .then(function (svg) {
-                    var blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
-                    var url = URL.createObjectURL(blob);
-                    var image = new Image();
-                    image.onload = function () {
-                        var scale = 2;
-                        var canvas = document.createElement('canvas');
-                        canvas.width = Math.round(image.width * scale) || 1600;
-                        canvas.height = Math.round(image.height * scale) || 2200;
-                        var ctx = canvas.getContext('2d');
-                        ctx.fillStyle = '#ffffff';
-                        ctx.fillRect(0, 0, canvas.width, canvas.height);
-                        ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-                        URL.revokeObjectURL(url);
-                        var link = document.createElement('a');
-                        link.download = fileName;
-                        link.href = canvas.toDataURL('image/jpeg', 0.94);
-                        link.click();
-                        jpgBtn.disabled = false;
-                        jpgBtn.textContent = original;
-                    };
-                    image.onerror = function () {
-                        URL.revokeObjectURL(url);
+        if (el && window.Chart) {
+            var data = JSON.parse(el.textContent);
+            var fmt = function (n) { return Number(n || 0).toLocaleString('id-ID'); };
+            var tickColor = '#94a3b8';
+            var gridColor = 'rgba(148, 163, 184, 0.22)';
+
+            Chart.defaults.font.family = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+            Chart.defaults.font.size = 11;
+            Chart.defaults.color = tickColor;
+
+            Object.keys(data).forEach(function (key) {
+                var canvas = document.getElementById('chart-' + key);
+                if (!canvas) { return; }
+                var cfg = data[key];
+                var isPie = cfg.type === 'doughnut';
+                var isLine = cfg.type === 'line';
+                var dataset = {
+                    label: cfg.label,
+                    data: cfg.values,
+                    backgroundColor: isPie ? palette : (isLine ? 'rgba(5, 150, 105, 0.16)' : 'rgba(5, 150, 105, 0.85)'),
+                    borderColor: isPie ? '#ffffff' : '#059669',
+                    borderWidth: isPie ? 2 : (isLine ? 2 : 0),
+                    borderRadius: isPie ? 0 : 4,
+                    hoverBackgroundColor: isPie ? undefined : '#047857',
+                    tension: 0.32,
+                    fill: isLine,
+                    pointRadius: isLine ? 2 : 0,
+                    pointHoverRadius: 4,
+                    pointBackgroundColor: '#047857',
+                    maxBarThickness: 26
+                };
+
+                new Chart(canvas.getContext('2d'), {
+                    type: cfg.type,
+                    data: { labels: cfg.labels, datasets: [dataset] },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        animation: false,
+                        cutout: isPie ? '62%' : undefined,
+                        layout: { padding: { top: 4, right: 4, bottom: 0, left: 0 } },
+                        plugins: {
+                            legend: {
+                                display: isPie,
+                                position: 'bottom',
+                                labels: {
+                                    boxWidth: 8,
+                                    boxHeight: 8,
+                                    usePointStyle: true,
+                                    pointStyle: 'circle',
+                                    padding: 10,
+                                    font: { size: 10 },
+                                    generateLabels: function (chart) {
+                                        var ds = chart.data.datasets[0];
+                                        var values = ds.data || [];
+                                        var total = values.reduce(function (a, b) { return a + Number(b || 0); }, 0);
+                                        return chart.data.labels.map(function (label, i) {
+                                            var value = Number(values[i] || 0);
+                                            var pct = total > 0 ? ((value / total) * 100).toFixed(1).replace('.', ',') : '0';
+                                            return {
+                                                text: label + ' · ' + fmt(value) + ' (' + pct + '%)',
+                                                fillStyle: palette[i % palette.length],
+                                                strokeStyle: palette[i % palette.length],
+                                                lineWidth: 0,
+                                                hidden: false,
+                                                index: i
+                                            };
+                                        });
+                                    }
+                                }
+                            },
+                            tooltip: {
+                                backgroundColor: 'rgba(15, 23, 42, 0.92)',
+                                padding: 8,
+                                displayColors: false,
+                                callbacks: {
+                                    label: function (ctx) {
+                                        var value = isPie ? ctx.parsed : ctx.parsed.y;
+                                        return (ctx.dataset.label || '') + ': ' + fmt(value);
+                                    }
+                                }
+                            }
+                        },
+                        scales: isPie ? {} : {
+                            x: {
+                                grid: { display: false },
+                                border: { display: false },
+                                ticks: { color: tickColor, font: { size: 10 }, maxRotation: 0, autoSkipPadding: 8 }
+                            },
+                            y: {
+                                beginAtZero: true,
+                                border: { display: false },
+                                grid: { color: gridColor, drawTicks: false },
+                                ticks: { color: tickColor, font: { size: 10 }, precision: 0, callback: function (v) { return fmt(v); } }
+                            }
+                        }
+                    }
+                });
+            });
+        }
+
+        if (jpgBtn) {
+            jpgBtn.addEventListener('click', function () {
+                var original = jpgBtn.textContent;
+                jpgBtn.disabled = true;
+                jpgBtn.textContent = 'Menyiapkan…';
+                fetch(exportUrl, { credentials: 'same-origin' })
+                    .then(function (response) {
+                        if (!response.ok) { throw new Error('HTTP ' + response.status); }
+                        return response.text();
+                    })
+                    .then(function (svg) {
+                        var blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+                        var url = URL.createObjectURL(blob);
+                        var image = new Image();
+                        image.onload = function () {
+                            var scale = 2;
+                            var canvas = document.createElement('canvas');
+                            canvas.width = Math.round(image.width * scale) || 2480;
+                            canvas.height = Math.round(image.height * scale) || 3508;
+                            var ctx = canvas.getContext('2d');
+                            ctx.fillStyle = '#ffffff';
+                            ctx.fillRect(0, 0, canvas.width, canvas.height);
+                            ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+                            URL.revokeObjectURL(url);
+                            var link = document.createElement('a');
+                            link.download = fileName;
+                            link.href = canvas.toDataURL('image/jpeg', 0.94);
+                            link.click();
+                            jpgBtn.disabled = false;
+                            jpgBtn.textContent = original;
+                        };
+                        image.onerror = function () {
+                            URL.revokeObjectURL(url);
+                            window.open(exportUrl, '_blank');
+                            jpgBtn.disabled = false;
+                            jpgBtn.textContent = original;
+                        };
+                        image.src = url;
+                    })
+                    .catch(function () {
                         window.open(exportUrl, '_blank');
                         jpgBtn.disabled = false;
                         jpgBtn.textContent = original;
-                    };
-                    image.src = url;
-                })
-                .catch(function () {
-                    window.open(exportUrl, '_blank');
-                    jpgBtn.disabled = false;
-                    jpgBtn.textContent = original;
-                });
-        });
+                    });
+            });
+        }
     })();
 </script>

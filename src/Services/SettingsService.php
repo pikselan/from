@@ -51,7 +51,27 @@ final class SettingsService
         // Notifikasi
         'notifications.email_from' => ['notifications', 'Email pengirim', 'email', '', 'Alamat From untuk email notifikasi & digest.'],
         'notifications.digest_enabled' => ['notifications', 'Aktifkan digest email', 'bool', '1', 'Digest harian/mingguan sesuai pilihan tenant.'],
+        'notifications.slack_webhook' => ['notifications', 'Slack webhook URL', 'password', '', 'Incoming webhook Slack untuk broadcast alert (opsional).'],
+        'notifications.telegram_bot_token' => ['notifications', 'Telegram bot token', 'password', '', 'Token bot dari @BotFather (opsional).'],
+        'notifications.telegram_chat_id' => ['notifications', 'Telegram chat ID', 'text', '', 'Chat/grup tujuan broadcast Telegram.'],
+        'payment.midtrans_server_key' => ['payment', 'Midtrans server key', 'password', '', 'Dipakai untuk membuat transaksi Snap & verifikasi signature webhook.'],
+        'payment.midtrans_is_production' => ['payment', 'Midtrans mode produksi', 'bool', '0', 'Matikan untuk sandbox.'],
         'notifications.webhook_retries' => ['notifications', 'Percobaan ulang webhook', 'number', '3', 'Jumlah percobaan kirim ulang webhook alert.'],
+
+        // Email & verifikasi
+        'email.transport' => ['email', 'Transport email', 'select', 'log', 'log = tulis ke file log (default aman), mail = fungsi mail() PHP, smtp = koneksi SMTP langsung.'],
+        'email.from_address' => ['email', 'Email pengirim', 'email', '', 'Alamat From untuk verifikasi akun, reset password, dan notifikasi billing.'],
+        'email.from_name' => ['email', 'Nama pengirim', 'text', '', 'Nama tampilan pada header From.'],
+        'email.smtp_host' => ['email', 'SMTP host', 'text', '', 'Contoh: smtp.gmail.com atau mail.domainanda.com.'],
+        'email.smtp_port' => ['email', 'SMTP port', 'number', '587', '587 untuk STARTTLS, 465 untuk SSL.'],
+        'email.smtp_username' => ['email', 'SMTP username', 'text', '', 'Biasanya alamat email penuh.'],
+        'email.smtp_password' => ['email', 'SMTP password', 'password', '', 'Disimpan terenkripsi AES-256-GCM.'],
+        'email.smtp_secure' => ['email', 'Keamanan SMTP', 'select', 'tls', 'tls = STARTTLS, ssl = koneksi TLS langsung, none = tanpa enkripsi (tidak disarankan).'],
+        'email.require_verification' => ['email', 'Wajib verifikasi email', 'bool', '0', 'Bila aktif, akun baru harus mengklik tautan verifikasi sebelum bisa masuk.']
+,
+        // Operasional
+        'ops.raw_events_retention_days' => ['ops', 'Retensi data mentah (hari)', 'number', '90', 'Batas maksimum penyimpanan raw_events & web vitals; cron membersihkan data lebih lama.'],
+        'ops.alert_rules_enabled' => ['ops', 'Aktifkan aturan alert kustom', 'bool', '1', 'Menonaktifkan evaluasi aturan alert pada cron tanpa menghapus aturannya.'],
 
         // Keamanan
         'security.admin_ip_allowlist' => ['security', 'IP allowlist panel admin', 'text', '', 'Daftar IP/CIDR dipisah koma. Kosong = semua IP diizinkan.'],
@@ -62,6 +82,8 @@ final class SettingsService
         'payment.provider' => ['manual' => 'Manual (verifikasi admin)', 'midtrans' => 'Midtrans', 'xendit' => 'Xendit', 'tripay' => 'Tripay', 'custom' => 'Custom gateway'],
         'analytics.report_default_range' => ['7d' => '7 hari', '30d' => '30 hari', 'today' => 'Hari ini'],
         'security.session_samesite' => ['Lax' => 'Lax (default produksi)', 'None' => 'None (iframe cross-site)', 'Strict' => 'Strict'],
+        'email.transport' => ['log' => 'Log file (default, tanpa SMTP)', 'mail' => 'mail() PHP', 'smtp' => 'SMTP langsung'],
+        'email.smtp_secure' => ['tls' => 'STARTTLS (587)', 'ssl' => 'SSL/TLS (465)', 'none' => 'Tanpa enkripsi'],
     ];
 
     /** @var array<string, string>|null */
@@ -82,6 +104,12 @@ final class SettingsService
             'branding.app_url' => (string) Config::get('app.url', ''),
             'branding.support_email' => (string) Config::get('mail.from_address', ''),
             'notifications.email_from' => (string) Config::get('mail.from_address', ''),
+        'email.from_address' => (string) Config::get('mail.from_address', ''),
+        'email.from_name' => (string) Config::get('mail.from_name', ''),
+        'email.transport' => (string) Config::get('mail.transport', 'log'),
+        'email.smtp_host' => (string) Config::get('mail.smtp_host', ''),
+        'email.smtp_port' => (string) Config::get('mail.smtp_port', '587'),
+        'email.smtp_username' => (string) Config::get('mail.smtp_username', ''),
             'security.session_samesite' => (string) Config::get('security.session_samesite', 'Lax'),
         ];
         foreach ($envPairs as $key => $value) {

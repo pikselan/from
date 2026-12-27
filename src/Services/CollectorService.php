@@ -97,6 +97,19 @@ final class CollectorService
             ]);
         }
 
+        // 4b. Core Web Vitals (RUM) — event ringan, tidak memakai kuota pageview
+        if ((string) ($body['t'] ?? $body['event_type'] ?? '') === 'vitals' || isset($body['metric'], $body['value'])) {
+            $device = (string) (GeoService::parseUserAgent($userAgent ?? (string) ($_SERVER['HTTP_USER_AGENT'] ?? ''))['device'] ?? 'desktop');
+            $recorded = VitalsService::record(
+                $siteId,
+                (string) ($body['metric'] ?? ''),
+                (float) ($body['value'] ?? 0),
+                Security::normalizeUrl((string) ($body['p'] ?? $body['path'] ?? '/'))['clean_path'],
+                mb_substr($device, 0, 16)
+            );
+            Response::json(['ok' => true, 'recorded' => $recorded]);
+        }
+
         // 5. Bot / Headless / Crawler filtering
         // Bot tidak pernah masuk ke raw_events (agar metrik pengunjung bersih), tetapi bila
         // opsi analytics.record_bots aktif, kunjungannya dicatat ringkas di tabel bot_hits

@@ -222,3 +222,47 @@ Status Legenda: `[ ]` Belum mulai | `[-]` Sedang dikerjakan | `[x]` Selesai
   `200 image/svg+xml`, 33 KB, XML valid (diparse ulang), dan berhasil dirasterisasi menjadi PNG
   (renderer independen) — 1 lembar + 12 panel, semua SVG tertutup rapi.
 
+---
+
+## Fase 9 — Grafik Rapi (Chart.js), Ekspor Portrait & Batch P0/P1/P2 `[x]`
+
+### Grafik & tampilan
+- Chart.js 4.4.4 **di-vendor** ke `public/assets/vendor/chart.umd.js` (tanpa CDN) → grafik laporan tidak
+  lagi gepeng/acak: `maintainAspectRatio:false`, `maxBarThickness`, legenda persen, tooltip angka
+  `id-ID`, dan warna seragam.
+- **Penyebab "widget tanpa padding" ditemukan & diperbaiki**: `public/assets/css/app.css` adalah hasil
+  build Tailwind, sehingga kelas baru (`p-4`, `xl:col-span-2`, `space-y-1.5`, dst.) tidak pernah ada di
+  CSS. CSS kini dibangun ulang lewat `tools/tailwind-build` setiap kali view berubah; semua kartu memakai
+  `from-card p-4`.
+- **Parameter selalu terbaca**: setiap grafik punya baris meter (label + batang + nilai + persen) atau chip
+  angka; ringkasan puncak (bulan/hari/jam tersibuk) ditampilkan di header kartu.
+- **Ekspor JPG kini A4 portrait (1240×1754)**: 2 kolom × 6 panel, nilai tercetak di atas batang, dan
+  halaman cetak `@page A4 portrait` (grid 2 kolom).
+
+### Batch P0
+1. **Email transaksional**: `MailService` (log/mail/SMTP + STARTTLS), antrean `email_outbox`, cron `mail`,
+   verifikasi email (`/verify-email`, saklar wajib verifikasi), reset password memakai transport yang sama.
+2. **2FA TOTP + sesi**: `TotpService`, `/login/totp`, aktif/nonaktif di `/app/settings`, `session_epoch`
+   + "cabut semua sesi lain", penegakan peran owner/admin.
+3. **Ops**: `/healthz` (7 pemeriksaan), `/admin/ops` (kesehatan, cron, backup, purge retensi), cron `ops`.
+4. **Billing**: invoice PDF murni PHP, prorata upgrade, Midtrans Snap + verifikasi signature webhook.
+
+### Batch P1
+5. **Alert rules** kustom (tabel `alert_rules`, evaluasi cron `alerts`, cooldown 15 menit, kanal email/in-app/both).
+6. **Anotasi + goal + funnel** (`/app/growth`, tabel `annotations` & `goals`, funnel 30 hari).
+7. **Peran tim** ditegakkan pada mutasi pengaturan/growth.
+8. **Retensi terjadwal** (`cron --module=ops` + tombol purge di `/admin/ops`).
+
+### Batch P2
+9. **Core Web Vitals RUM** (LCP/CLS/INP/TTFB dari `t.js`, tabel `web_vitals`, ringkasan p75 + rating di laporan).
+10. **Slack & Telegram broadcast** untuk alert (grup Notifikasi).
+11. **Public API v1** `GET /api/v1-stats.php` (Bearer API key, read-only).
+12. *Ditunda (perlu keputusan produk):* i18n dua bahasa dan impor Search Console (butuh OAuth Google).
+
+### Verifikasi
+- Suite **367 assertion, 367 lulus**; `check_schema.php` BERSIH (28 tabel, MySQL & SQLite).
+- Lint **berkas PHP**: semua lolos; `t.js` diparse ulang oleh Node (valid).
+- HTTP nyata: `/healthz` 200 (semua pemeriksaan hijau setelah cron+backup), `/app/growth`,
+  `/app/settings`, `/app/billing`, `/app/reports`, `/admin/ops`, `/admin/settings` 200 tanpa warning.
+- E2E lama tetap hijau: Fase 7 46/46, admin 31/31, smoke 20 rute PASS.
+

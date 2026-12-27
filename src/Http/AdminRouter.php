@@ -175,6 +175,19 @@ final class AdminRouter
                 ]);
                 return;
 
+            case 'ops':
+                self::renderPage('admin/ops.php', [
+                    'user' => $user,
+                    'activeNav' => 'ops',
+                    'pageTitle' => 'Operasional & Kesehatan',
+                    'health' => \From\Services\OpsService::health(),
+                    'cronState' => \From\Services\OpsService::cronState(),
+                    'backups' => \From\Services\OpsService::backups(8),
+                    'mailStats' => \From\Services\MailService::stats(),
+                    'flash' => self::takeFlash(),
+                ]);
+                return;
+
             case 'overview':
             default:
                 self::renderPage('admin/overview.php', [
@@ -271,6 +284,12 @@ final class AdminRouter
                     self::flash('ok', 'Domain #' . $id . ' dikunci. Collector akan menolak event baru (403).');
                 }
                 break;
+
+            case 'ops/purge':
+                $result = \From\Services\OpsService::purgeOldData();
+                \From\Services\AuditLogger::log($adminId, 'admin.retention_purged', $result);
+                self::flash('ok', 'Retensi dijalankan: ' . $result['raw_events'] . ' raw event & ' . $result['web_vitals'] . ' sampel vitals dihapus.');
+                self::redirect('/admin/ops');
 
             case 'sites/unlock':
                 $result = AdminService::setSiteLock($adminId, $id, false);

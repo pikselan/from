@@ -18,7 +18,8 @@
    - Metrik *real-time* (5 menit terakhir), Unique Visitors, Total Pageviews, Bounce Rate, Avg Active Duration, dimensi bertingkat paket (Pages, Countries, Device, Referrers, OS, Browser, UTM, Cities, Custom Events), filter tanggal (`Hari ini`, `7 Hari`, `30 Hari`, `Custom`), export **CSV** (Starter/Premium) & **`.xlsx`** murni PHP (Premium), serta *read-only share link* dengan watermark (Starter/Premium).
    - **Laporan lengkap gaya AWStats** (`/app/reports`) dengan pemilih bulan & tahun: summary, monthly history 12 bulan, days of month, days of week, distribusi jam, Locales TOP 25 **berbendera negara**, Hosts (visitor hash teranonimkan), Authenticated users (kosong by design), Robots/spiders TOP 25, visit duration, file type, downloads, Pages-URL TOP 25, OS, browsers, devices, connect-from, search keyphrases & keywords, serta HTTP status codes.
    - **Tampilan laporan berbasis diagram + siap cetak:** tabel panjang diganti grafik SVG murni (`src/Core/Chart.php` — bar, area, donut + legenda, bar horizontal) dalam grid 4 kolom yang rapat, tanpa JS library atau CDN.
-   - **Ekspor gambar JPG untuk dicetak:** tombol *Unduh JPG* merender laporan satu halaman (A4 landscape 1600×1131) dari endpoint `/app/reports/export?year=YYYY&month=M` lalu merasterisasinya di browser (`canvas.toDataURL('image/jpeg', 0.94)`, skala 2×), sedangkan tautan **SVG** mengunduh vektor aslinya. Tersedia pula tombol *Cetak* dengan stylesheet `@media print` (sidebar/header/toolbar disembunyikan, grid 3 kolom, `@page A4 landscape`).
+   - **Chart.js lokal (`public/assets/vendor/chart.umd.js`) + Tailwind yang dibangun ulang** (`tools/tailwind-build`) sehingga tiap kartu punya padding konsisten (`p-4`), sumbu rapi, dan angka mentah selalu tampil di samping grafik (chip angka per bulan + baris meter berlabel nilai & persen).
+   - **Ekspor gambar JPG untuk dicetak:** tombol *Unduh JPG* merender laporan satu halaman (A4 **portrait** 1240×1754) dari endpoint `/app/reports/export?year=YYYY&month=M` lalu merasterisasinya di browser (`canvas.toDataURL('image/jpeg', 0.94)`, skala 2×), sedangkan tautan **SVG** mengunduh vektor aslinya. Tersedia pula tombol *Cetak* dengan stylesheet `@media print` (sidebar/header/toolbar disembunyikan, grid 3 kolom, `@page A4 landscape`).
 
 3. **Diagnostik & Monitoring Terpadu (SSRF-Protected)**
    - **SEO Diagnostic Lite:** `<title>`, meta description, canonical, robots/noindex, Open Graph, `<h1>`, `/robots.txt`, `/sitemap.xml`, serta *404/traffic hygiene* dari data kunjungan.
@@ -288,3 +289,47 @@ Probe keluar ke IP privat/loopback sengaja diblokir (Invariant #3). Uji jalur po
 - **Origin & CORS Ketat:** Collector memverifikasi `Origin`/`Referer` terhadap `sites.domain` untuk `site_key` terkait; hanya origin terdaftar yang diizinkan CORS.
 - **Anti-Boncos & Grace Period:** Grace period 3 hari saat kuota 100% tercapai sebelum pause pencatatan baru.
 - **Downgrade Rule:** Penguncian deterministik + alur pemilihan domain arsip yang sesuai batas paket baru.
+
+---
+
+## Fase 9 — Email, 2FA, Ops, Billing Otomatis, Growth & RUM
+
+### Keamanan akun & email
+- `MailService` baru: transport **log / mail() / SMTP** (socket murni + STARTTLS), antrean `email_outbox`,
+  retry oleh cron (`--module=mail`), dan statistik di `/admin/ops`. Kredensial SMTP diatur di
+  `/admin/settings` grup **Email** (password terenkripsi AES-256-GCM).
+- **Verifikasi email**: tabel `email_verifications`, tautan `/verify-email?token=…`, saklar
+  `email.require_verification` (bila aktif, akun baru wajib verifikasi sebelum login).
+- **2FA TOTP** (`TotpService`, RFC 6238, tanpa dependensi) + langkah login `/login/totp`, aktif/nonaktif
+  dari `/app/settings`.
+- **Kontrol sesi**: kolom `users.session_epoch`; tombol "Cabut semua sesi lain" menaikkan epoch sehingga
+  perangkat lain otomatis keluar. Peran tenant (`owner/admin/viewer`) kini ditegakkan pada mutasi
+  `/app/settings` dan `/app/growth`.
+
+### Operasional
+- Endpoint publik **`/healthz`** (JSON, 200/503) memeriksa database, storage, versi skema, cron terakhir,
+  antrean email, backup terbaru, dan ruang disk.
+- Halaman admin baru **`/admin/ops`**: kartu kesehatan, tabel cron, daftar backup, dan tombol pembersihan
+  retensi (`raw_events` + `web_vitals` lebih lama dari `ops.raw_events_retention_days`).
+- Cron baru: `mail`, `alerts`, `ops` (melengkapi `rollup`, `maintenance`, `uptime`, `audits`, `digest`).
+
+### Billing
+- **Invoice PDF** (`InvoiceService`, PDF murni PHP) di `/app/billing/invoice?id=…` (pemilik atau superadmin).
+- **Prorata** upgrade ditampilkan di halaman Billing (`PaymentGatewayService::proration`).
+- **Gateway otomatis Midtrans**: pembuatan transaksi Snap + verifikasi signature webhook
+  `sha512(order_id+status_code+gross_amount+server_key)`; kredensial di grup Pembayaran.
+
+### Growth & RUM
+- Halaman **`/app/growth`**: goal + funnel konversi 30 hari, anotasi (deploy/kampanye/insiden), dan
+  **aturan alert kustom** (traffic drop/spike, 404 melonjak, kuota) yang dievaluasi cron tiap 5 menit
+  dengan cooldown 15 menit.
+- **Core Web Vitals RUM**: snippet `t.js` mengirim LCP/CLS/INP/TTFB, tabel `web_vitals`, ringkasan p75 +
+  rating di halaman laporan.
+- **Broadcast Slack/Telegram** untuk alert (webhook/token di grup Notifikasi) dan **Public API v1**
+  `GET /api/v1-stats.php?range=7d|30d` dengan API key read-only.
+
+### Verifikasi
+- Suite **367 assertion lulus** (grup baru `ops` 25 assertion; skema 28 tabel MySQL & SQLite).
+- `/healthz` → 200 setelah cron & backup dijalankan; `/admin/ops` menampilkan seluruh pemeriksaan hijau.
+- Halaman `/app/reports`, `/app/growth`, `/app/settings`, `/app/billing`, `/admin/ops`, `/admin/settings`
+  diuji lewat HTTP nyata tanpa `Warning`/`Fatal error`.

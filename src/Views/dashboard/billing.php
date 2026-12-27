@@ -403,3 +403,65 @@ $idr = static fn(int $n): string => $n === 0 ? 'Rp 0' : 'Rp ' . number_format($n
     });
 })();
 </script>
+
+<?php
+/** @var list<array<string, mixed>> $payments */
+/** @var array<string, mixed> $proration */
+$payments = $payments ?? [];
+$proration = $proration ?? [];
+$currency = (string) (($paymentSettings['currency'] ?? null) ?: 'IDR');
+$fmt = static fn(float $n): string => number_format($n, 0, ',', '.');
+?>
+<section class="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-3">
+    <div class="from-card p-4 lg:col-span-2">
+        <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Riwayat pembayaran &amp; invoice</h2>
+        <p class="mt-0.5 text-[10px] text-slate-400">Unduh faktur PDF per transaksi</p>
+        <div class="mt-2 overflow-x-auto">
+            <table class="w-full text-left text-xs">
+                <thead class="text-[10px] uppercase tracking-wider text-slate-400">
+                    <tr>
+                        <th class="py-1.5 pr-3">Tanggal</th>
+                        <th class="py-1.5 pr-3">Paket</th>
+                        <th class="py-1.5 pr-3">Nominal</th>
+                        <th class="py-1.5 pr-3">Status</th>
+                        <th class="py-1.5 pr-3">Invoice</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                    <?php if ($payments === []): ?>
+                        <tr><td colspan="5" class="py-3 text-center text-slate-400">Belum ada pembayaran tercatat.</td></tr>
+                    <?php endif; ?>
+                    <?php foreach ($payments as $payment): ?>
+                        <tr>
+                            <td class="py-1.5 pr-3 text-slate-500 dark:text-slate-400"><?= Security::e(substr((string) $payment['created_at'], 0, 10)) ?></td>
+                            <td class="py-1.5 pr-3"><?= Security::e(ucfirst((string) $payment['plan_code'])) ?></td>
+                            <td class="py-1.5 pr-3 tabular-nums"><?= $currency ?> <?= $fmt((float) $payment['amount']) ?></td>
+                            <td class="py-1.5 pr-3">
+                                <span class="rounded-full px-2 py-0.5 text-[10px] font-semibold <?= $payment['status'] === 'paid' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300' ?>">
+                                    <?= Security::e((string) $payment['status']) ?>
+                                </span>
+                            </td>
+                            <td class="py-1.5 pr-3">
+                                <a href="/app/billing/invoice?id=<?= (int) $payment['id'] ?>" class="text-emerald-600 hover:underline dark:text-emerald-400">PDF</a>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="from-card p-4">
+        <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Prorata upgrade</h2>
+        <p class="mt-0.5 text-[10px] text-slate-400">Perkiraan bila naik ke Premium sekarang</p>
+        <dl class="mt-2 space-y-1.5 text-xs">
+            <div class="flex justify-between"><dt class="text-slate-500 dark:text-slate-400">Sisa hari</dt><dd class="tabular-nums"><?= (int) ($proration['days_remaining'] ?? 0) ?> hari</dd></div>
+            <div class="flex justify-between"><dt class="text-slate-500 dark:text-slate-400">Kredit paket kini</dt><dd class="tabular-nums"><?= $currency ?> <?= $fmt((float) ($proration['credit'] ?? 0)) ?></dd></div>
+            <div class="flex justify-between"><dt class="text-slate-500 dark:text-slate-400">Biaya paket baru</dt><dd class="tabular-nums"><?= $currency ?> <?= $fmt((float) ($proration['charge'] ?? 0)) ?></dd></div>
+            <div class="flex justify-between border-t border-slate-100 pt-1.5 text-sm font-semibold dark:border-slate-800"><dt>Harus dibayar</dt><dd class="tabular-nums"><?= $currency ?> <?= $fmt((float) ($proration['due'] ?? 0)) ?></dd></div>
+        </dl>
+        <p class="mt-2 text-[10px] text-slate-400">
+            <?= !empty($gatewayAutomatic) ? 'Gateway otomatis aktif — tautan pembayaran dibuat saat checkout.' : 'Mode pembayaran manual: verifikasi transfer oleh admin.' ?>
+        </p>
+    </div>
+</section>

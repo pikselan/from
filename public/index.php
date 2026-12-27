@@ -46,6 +46,57 @@ if ($uriPath === '/t.js') {
 }
 
 // ----------------------------------------------------------------------------
+// Route: /healthz (health check tanpa autentikasi, dipakai monitoring eksternal)
+// ----------------------------------------------------------------------------
+if ($uriPath === '/healthz' || $routeParam === 'healthz') {
+    $health = \From\Services\OpsService::health();
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    header('X-Content-Type-Options: nosniff');
+    http_response_code($health['ok'] ? 200 : 503);
+    echo json_encode($health, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
+// ----------------------------------------------------------------------------
+// Route: /verify-email (konfirmasi alamat email dari tautan MailService)
+// ----------------------------------------------------------------------------
+if ($uriPath === '/verify-email' || $routeParam === 'verify-email') {
+    $token = (string) ($_GET['token'] ?? '');
+    $res = AuthService::verifyEmail($token);
+    $_SESSION['flash_verify'] = $res['ok']
+        ? 'Email berhasil diverifikasi. Silakan masuk.'
+        : (string) ($res['error'] ?? 'Tautan verifikasi tidak valid.');
+    header('Location: /login?verified=' . ($res['ok'] ? '1' : '0'));
+    exit;
+}
+
+// ----------------------------------------------------------------------------
+// Route: /login/totp (langkah kedua login bila 2FA aktif)
+// ----------------------------------------------------------------------------
+if ($uriPath === '/login/totp' || $routeParam === 'login/totp') {
+    if (!AuthService::hasPendingTotp()) {
+        header('Location: /login');
+        exit;
+    }
+    $totpError = null;
+    if ($method === 'POST') {
+        if (!Security::verifyCsrf((string) ($_POST['_csrf'] ?? ''))) {
+            $totpError = 'Token CSRF tidak valid. Silakan muat ulang halaman.';
+        } else {
+            $res = AuthService::completeTotpLogin((string) ($_POST['code'] ?? ''));
+            if ($res['ok']) {
+                header('Location: /app');
+                exit;
+            }
+            $totpError = (string) ($res['error'] ?? 'Kode 2FA tidak valid.');
+        }
+    }
+    $renderView('auth/totp.php', ['error' => $totpError]);
+    exit;
+}
+
+// ----------------------------------------------------------------------------
 // Route: /api/{endpoint}.php front-controller fallback (for single-router servers)
 // ----------------------------------------------------------------------------
 if (str_starts_with($uriPath, '/api/') && str_ends_with($uriPath, '.php')) {
@@ -53,7 +104,7 @@ if (str_starts_with($uriPath, '/api/') && str_ends_with($uriPath, '.php')) {
     $allowedApis = [
         'sites.php', 'notifications.php', 'collect.php', 'stats.php',
         'export.php', 'billing.php', 'audits.php', 'audit-run.php',
-        'uptime.php', 'billing-webhook.php', 'settings.php',
+        'uptime.php', 'billing-webhook.php', 'settings.php', 'v1-stats.php',
     ];
     if (in_array($apiName, $allowedApis, true) && is_file(__DIR__ . '/api/' . $apiName)) {
         require __DIR__ . '/api/' . $apiName;
@@ -86,6 +137,10 @@ if ($uriPath === '/login' || $routeParam === 'login') {
             $error = 'Token CSRF tidak valid. Silakan muat ulang halaman.';
         } else {
             $res = AuthService::login($email, $password);
+            if ($res['ok'] && !empty($res['totp_required'])) {
+                header('Location: /login/totp');
+                exit;
+            }
             if ($res['ok']) {
                 $nextTarget = (string) ($_GET['next'] ?? '');
                 $redirectTo = '/app';
@@ -127,7 +182,7 @@ if ($uriPath === '/register' || $routeParam === 'register') {
         } else {
             $res = AuthService::register($name, $email, $password, $plan);
             if ($res['ok']) {
-                header('Location: /app/sites?welcome=1');
+                header('Location: ' . (!empty($res['verify_required']) ? '/login?verify=sent' : '/app/sites?welcome=1'));
                 exit;
             }
             $error = $res['error'] ?? 'Pendaftaran gagal.';
@@ -276,6 +331,138 @@ if ($uriPath === '/app' || str_starts_with($uriPath, '/app/') || $routeParam ===
     $paymentSettings = \From\Services\SettingsService::payment();
 
     // ------------------------------------------------------------------------
+    // Aksi POST tenant: pengaturan keamanan/2FA, growth (anotasi/goal/alert),
+    // dan operasi billing (invoice). Semua mutasi wajib CSRF + peran owner/admin.
+    // ------------------------------------------------------------------------
+    if ($method === 'POST' && in_array($section, ['settings', 'growth'], true)) {
+        $role = (string) ($user['team_role'] ?? 'owner');
+        if (!in_array($role, ['owner', 'admin'], true)) {
+            header('Location: /app/' . $section . '?err=forbidden');
+            exit;
+        }
+        if (!Security::verifyCsrf((string) ($_POST['_csrf'] ?? ''))) {
+            header('Location: /app/' . $section . '?err=csrf');
+            exit;
+        }
+        $action = (string) ($_POST['action'] ?? '');
+        $notice = 'ok';
+        switch ($action) {
+            case 'request_verification':
+                $res = \From\Services\AuthService::requestEmailVerification((int) $user['id']);
+                $notice = $res['ok'] ? 'verification_sent' : 'verification_failed';
+                break;
+
+            case 'totp_start':
+                $res = \From\Services\AuthService::generateTotpSecret((int) $user['id']);
+                if ($res['ok']) {
+                    $_SESSION['totp_setup'] = ['secret' => $res['secret'], 'uri' => $res['uri']];
+                    $notice = 'totp_setup';
+                } else {
+                    $notice = 'totp_error';
+                }
+                break;
+
+            case 'totp_confirm':
+                $res = \From\Services\AuthService::confirmTotp((int) $user['id'], (string) ($_POST['code'] ?? ''));
+                if ($res['ok']) {
+                    unset($_SESSION['totp_setup']);
+                    $notice = 'totp_enabled';
+                } else {
+                    $notice = 'totp_invalid';
+                }
+                break;
+
+            case 'totp_disable':
+                $res = \From\Services\AuthService::disableTotp((int) $user['id'], (string) ($_POST['code'] ?? ''));
+                $notice = $res['ok'] ? 'totp_disabled' : 'totp_invalid';
+                break;
+
+            case 'revoke_sessions':
+                \From\Services\AuthService::revokeAllSessions((int) $user['id']);
+                $notice = 'sessions_revoked';
+                break;
+
+            case 'add_annotation':
+                $res = \From\Services\GrowthService::addAnnotation(
+                    (int) ($activeSite['id'] ?? 0),
+                    (int) $user['id'],
+                    (string) ($_POST['label'] ?? ''),
+                    (string) ($_POST['category'] ?? 'note'),
+                    (string) ($_POST['happened_on'] ?? gmdate('Y-m-d'))
+                );
+                $notice = $res['ok'] ? 'annotation_added' : 'annotation_error';
+                break;
+
+            case 'delete_annotation':
+                \From\Services\GrowthService::deleteAnnotation((int) ($activeSite['id'] ?? 0), (int) ($_POST['id'] ?? 0), (int) $user['id']);
+                $notice = 'annotation_deleted';
+                break;
+
+            case 'add_goal':
+                $res = \From\Services\GrowthService::addGoal(
+                    (int) ($activeSite['id'] ?? 0),
+                    (int) $user['id'],
+                    (string) ($_POST['name'] ?? ''),
+                    (string) ($_POST['match_type'] ?? 'path'),
+                    (string) ($_POST['match_value'] ?? '')
+                );
+                $notice = $res['ok'] ? 'goal_added' : 'goal_error';
+                break;
+
+            case 'delete_goal':
+                \From\Services\GrowthService::deleteGoal((int) ($activeSite['id'] ?? 0), (int) ($_POST['id'] ?? 0), (int) $user['id']);
+                $notice = 'goal_deleted';
+                break;
+
+            case 'add_alert_rule':
+                $res = \From\Services\AlertRuleService::create(
+                    (int) $ownerId,
+                    (int) ($_POST['site_id'] ?? 0),
+                    (string) ($_POST['rule_type'] ?? 'traffic_drop'),
+                    (float) ($_POST['threshold'] ?? 0),
+                    (int) ($_POST['window_minutes'] ?? 60),
+                    (string) ($_POST['channel'] ?? 'both')
+                );
+                $notice = $res['ok'] ? 'rule_added' : 'rule_error';
+                break;
+
+            case 'delete_alert_rule':
+                \From\Services\AlertRuleService::delete((int) $ownerId, (int) ($_POST['id'] ?? 0));
+                $notice = 'rule_deleted';
+                break;
+
+            default:
+                $notice = 'unknown';
+        }
+        header('Location: /app/' . $section . '?notice=' . urlencode($notice));
+        exit;
+    }
+
+    // ------------------------------------------------------------------------
+    // Invoice PDF pembayaran (tenant pemilik atau superadmin).
+    // ------------------------------------------------------------------------
+    if ($section === 'billing/invoice') {
+        $paymentId = (int) ($_GET['id'] ?? 0);
+        $payment = $paymentId > 0
+            ? (AuthService::isAdmin($user)
+                ? \From\Core\Database::fetchOne(
+                    'SELECT p.*, u.name AS customer_name, u.email AS customer_email, u.plan_code
+                     FROM payment_logs p JOIN users u ON u.id = p.user_id WHERE p.id = ?',
+                    [$paymentId]
+                )
+                : \From\Services\InvoiceService::payment($paymentId, (int) $ownerId))
+            : null;
+        if ($payment === null) {
+            http_response_code(404);
+            header('Content-Type: text/plain; charset=utf-8');
+            echo 'Invoice tidak ditemukan.';
+            exit;
+        }
+        \From\Services\InvoiceService::emit($payment);
+        exit;
+    }
+
+    // ------------------------------------------------------------------------
     // Ekspor laporan bulanan (SVG untuk diunduh / dirasterisasi menjadi JPG).
     // ------------------------------------------------------------------------
     if ($section === 'reports/export') {
@@ -353,11 +540,31 @@ if ($uriPath === '/app' || str_starts_with($uriPath, '/app/') || $routeParam ===
                 'plan' => $plan,
                 'report' => \From\Services\ReportService::build($reportSiteId, $reportYear, $reportMonth, (string) ($plan['code'] ?? 'free')),
                 'reportYears' => \From\Services\ReportService::availableYears($reportSiteId),
+                'vitals' => $reportSiteId > 0 ? \From\Services\VitalsService::summary($reportSiteId, 30) : [],
+            ]);
+            break;
+
+        case 'growth':
+            $pageTitle = 'Growth & Alert';
+            $growthSiteId = (int) ($activeSite['id'] ?? 0);
+            $growthStart = gmdate('Y-m-d H:i:s', time() - (30 * 86400));
+            $renderView('dashboard/growth.php', [
+                'user' => $user,
+                'sites' => $sites,
+                'activeSite' => $activeSite,
+                'plan' => $plan,
+                'annotations' => $growthSiteId > 0 ? \From\Services\GrowthService::annotations($growthSiteId) : [],
+                'goals' => $growthSiteId > 0 ? \From\Services\GrowthService::goals($growthSiteId) : [],
+                'funnel' => $growthSiteId > 0 ? \From\Services\GrowthService::funnel($growthSiteId, $growthStart, gmdate('Y-m-d H:i:s')) : ['visitors' => 0, 'goals' => []],
+                'alertRules' => \From\Services\AlertRuleService::listForOwner((int) $ownerId),
+                'notice' => (string) ($_GET['notice'] ?? ''),
+                'error' => (string) ($_GET['err'] ?? ''),
             ]);
             break;
 
         case 'billing':
             $pageTitle = 'Billing, Kuota & Paket';
+            $cycleEnd = (string) ($subscription['current_period_end'] ?? gmdate('Y-m-d', time() + (30 * 86400)));
             $renderView('dashboard/billing.php', [
                 'user' => $user,
                 'sites' => $sites,
@@ -365,12 +572,37 @@ if ($uriPath === '/app' || str_starts_with($uriPath, '/app/') || $routeParam ===
                 'subscription' => $subscription,
                 'usage' => $usage,
                 'paymentSettings' => $paymentSettings,
+                'payments' => \From\Core\Database::fetchAll(
+                    'SELECT id, amount, plan_code, payment_method, reference_id, status, created_at FROM payment_logs WHERE user_id = ? ORDER BY id DESC LIMIT 8',
+                    [(int) $user['id']]
+                ),
+                'proration' => \From\Services\PaymentGatewayService::proration(
+                    (float) ($plan['price_idr'] ?? 0),
+                    (float) (\From\Core\Config::plan('premium')['price_idr'] ?? 0),
+                    $cycleEnd
+                ),
+                'gatewayAutomatic' => \From\Services\PaymentGatewayService::isAutomatic(),
             ]);
             break;
 
         case 'settings':
             $pageTitle = 'Pengaturan, Keamanan & Tim';
-            $renderView('dashboard/settings.php', ['user' => $user, 'plan' => $plan, 'sites' => $sites]);
+            $ownerRow = \From\Core\Database::fetchOne('SELECT email_verified_at, totp_enabled, session_epoch FROM users WHERE id = ?', [(int) $user['id']]);
+            $renderView('dashboard/settings.php', [
+                'user' => $user,
+                'plan' => $plan,
+                'sites' => $sites,
+                'security' => [
+                    'email_verified' => !empty($ownerRow['email_verified_at']),
+                    'totp_enabled' => (int) ($ownerRow['totp_enabled'] ?? 0) === 1,
+                    'session_epoch' => (int) ($ownerRow['session_epoch'] ?? 0),
+                    'require_verification' => (string) \From\Services\SettingsService::get('email.require_verification', '0') === '1',
+                    'mail_transport' => \From\Services\MailService::transport(),
+                    'totp_setup' => $_SESSION['totp_setup'] ?? null,
+                    'role' => (string) ($user['team_role'] ?? 'owner'),
+                ],
+                'notice' => (string) ($_GET['notice'] ?? ''),
+            ]);
             break;
 
         case 'analytics':

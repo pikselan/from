@@ -19,6 +19,7 @@ $adminNav = [
     'payments' => ['label' => 'Pembayaran', 'href' => '/admin/payments'],
     'audit' => ['label' => 'Audit Log', 'href' => '/admin/audit'],
     'settings' => ['label' => 'Konfigurasi', 'href' => '/admin/settings'],
+    'ops' => ['label' => 'Operasional', 'href' => '/admin/ops'],
 ];
 ?>
 <!DOCTYPE html>

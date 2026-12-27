@@ -37,6 +37,7 @@ final class AuthService
         }
 
         $now = Database::nowUtc();
+        $requireVerification = (string) SettingsService::get('email.require_verification', '0') === '1';
         $hash = password_hash($password, defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_BCRYPT);
         $validStart = in_array($startPlan, ['free', 'starter', 'premium'], true) ? $startPlan : 'free';
         $subStatus = $validStart === 'free' ? 'active' : 'trial';
@@ -44,7 +45,7 @@ final class AuthService
         Database::execute(
             'INSERT INTO users (name, email, password_hash, plan_code, status, digest_frequency, self_excluded, is_admin, email_verified_at, created_at, updated_at)
              VALUES (?, ?, ?, ?, \'active\', ?, 0, 0, ?, ?, ?)',
-            [$name, $email, $hash, $validStart, $validStart === 'free' ? 'none' : 'weekly', $now, $now, $now]
+            [$name, $email, $hash, $validStart, $validStart === 'free' ? 'none' : 'weekly', $requireVerification ? null : $now, $now, $now]
         );
         $userId = Database::lastInsertId();
         SubscriptionService::changePlan($userId, $validStart, $subStatus);
@@ -53,8 +54,13 @@ final class AuthService
         self::linkPendingTeamInvites($userId, $email);
 
         AuditLogger::log($userId, 'user.registered', ['email' => $email, 'plan' => $validStart]);
-        self::startUserSession($userId);
 
+        if ($requireVerification) {
+            self::requestEmailVerification($userId);
+            return ['ok' => true, 'user_id' => $userId, 'verify_required' => true];
+        }
+
+        self::startUserSession($userId);
         return ['ok' => true, 'user_id' => $userId];
     }
 
@@ -80,6 +86,20 @@ final class AuthService
         }
 
         $userId = (int) $user['id'];
+        if ((string) SettingsService::get('email.require_verification', '0') === '1' && empty($user['email_verified_at'])) {
+            return ['ok' => false, 'error' => 'Email belum diverifikasi. Cek kotak masuk untuk tautan verifikasi.', 'needs_verification' => true];
+        }
+
+        if ((int) ($user['totp_enabled'] ?? 0) === 1) {
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                @session_regenerate_id(true);
+                $_SESSION['totp_pending_id'] = $userId;
+                $_SESSION['totp_pending_until'] = time() + 300;
+            }
+            AuditLogger::log($userId, 'user.login_totp_pending');
+            return ['ok' => true, 'user_id' => $userId, 'totp_required' => true];
+        }
+
         self::linkPendingTeamInvites($userId, $email);
         SubscriptionService::ensureUserBilling($userId);
         AuditLogger::log($userId, 'user.login', ['email' => $email]);
@@ -140,6 +160,15 @@ final class AuthService
         $user = Database::fetchOne('SELECT * FROM users WHERE id = ? AND status = \'active\'', [$uid]);
         if ($user === null) {
             return null;
+        }
+        $dbEpoch = (int) ($user['session_epoch'] ?? 0);
+        if (array_key_exists('session_epoch', $_SESSION)) {
+            if ((int) $_SESSION['session_epoch'] !== $dbEpoch) {
+                self::logout();
+                return null;
+            }
+        } else {
+            $_SESSION['session_epoch'] = $dbEpoch;
         }
 
         // Determine effective tenant owner ID (self, or Premium team owner if active member)
@@ -327,12 +356,185 @@ final class AuthService
         return ['ok' => true];
     }
 
+    /**
+     * Kirim (atau kirim ulang) tautan verifikasi email.
+     * @return array{ok: bool, error?: string, dev_url?: string}
+     */
+    public static function requestEmailVerification(int $userId): array
+    {
+        $user = Database::fetchOne('SELECT id, name, email, email_verified_at FROM users WHERE id = ?', [$userId]);
+        if ($user === null) {
+            return ['ok' => false, 'error' => 'Pengguna tidak ditemukan.'];
+        }
+        if (!empty($user['email_verified_at'])) {
+            return ['ok' => false, 'error' => 'Email sudah terverifikasi.'];
+        }
+        $token = bin2hex(random_bytes(32));
+        $now = Database::nowUtc();
+        Database::execute('UPDATE email_verifications SET used_at = ? WHERE user_id = ? AND used_at IS NULL', [$now, $userId]);
+        Database::execute(
+            'INSERT INTO email_verifications (user_id, token_hash, expires_at, used_at, created_at) VALUES (?, ?, ?, NULL, ?)',
+            [$userId, hash('sha256', $token), Database::dateAddUtc($now, '+48 hours'), $now]
+        );
+        $url = rtrim(SettingsService::appUrl(), '/') . '/verify-email?token=' . urlencode($token);
+        $body = MailService::template(
+            'Verifikasi email ' . SettingsService::appName(),
+            'Halo ' . (string) $user['name'] . ",\n\nKlik tautan berikut untuk memverifikasi alamat email Anda. Tautan berlaku 48 jam.",
+            'Verifikasi email',
+            $url
+        );
+        MailService::send((string) $user['email'], 'Verifikasi email ' . SettingsService::appName(), $body);
+        Logger::info('auth', 'Email verification requested', ['user_id' => $userId]);
+        $result = ['ok' => true];
+        if (MailService::transport() === 'log') {
+            $result['dev_url'] = $url;
+        }
+        return $result;
+    }
+
+    /** @return array{ok: bool, error?: string} */
+    public static function verifyEmail(string $token): array
+    {
+        $token = trim($token);
+        if ($token === '') {
+            return ['ok' => false, 'error' => 'Token verifikasi kosong.'];
+        }
+        $row = Database::fetchOne(
+            'SELECT id, user_id FROM email_verifications WHERE token_hash = ? AND used_at IS NULL AND expires_at >= ?',
+            [hash('sha256', $token), Database::nowUtc()]
+        );
+        if ($row === null) {
+            return ['ok' => false, 'error' => 'Tautan verifikasi tidak valid atau sudah kedaluwarsa.'];
+        }
+        $now = Database::nowUtc();
+        Database::execute('UPDATE users SET email_verified_at = ?, updated_at = ? WHERE id = ?', [$now, $now, (int) $row['user_id']]);
+        Database::execute('UPDATE email_verifications SET used_at = ? WHERE id = ?', [$now, (int) $row['id']]);
+        AuditLogger::log((int) $row['user_id'], 'user.email_verified');
+        return ['ok' => true];
+    }
+
+    public static function emailVerified(int $userId): bool
+    {
+        return (string) (Database::fetchValue('SELECT email_verified_at FROM users WHERE id = ?', [$userId]) ?? '') !== '';
+    }
+
+    /**
+     * Buat secret TOTP baru (belum aktif sampai kode dikonfirmasi).
+     * @return array{ok: bool, secret?: string, uri?: string, error?: string}
+     */
+    public static function generateTotpSecret(int $userId): array
+    {
+        $user = Database::fetchOne('SELECT id, email, totp_enabled FROM users WHERE id = ?', [$userId]);
+        if ($user === null) {
+            return ['ok' => false, 'error' => 'Pengguna tidak ditemukan.'];
+        }
+        if ((int) ($user['totp_enabled'] ?? 0) === 1) {
+            return ['ok' => false, 'error' => '2FA sudah aktif. Nonaktifkan dulu untuk membuat secret baru.'];
+        }
+        $secret = TotpService::generateSecret();
+        Database::execute('UPDATE users SET totp_secret = ?, totp_enabled = 0, updated_at = ? WHERE id = ?', [TotpService::encryptSecret($secret), Database::nowUtc(), $userId]);
+        return [
+            'ok' => true,
+            'secret' => $secret,
+            'uri' => TotpService::otpauthUri($secret, (string) $user['email'], SettingsService::appName()),
+        ];
+    }
+
+    /** @return array{ok: bool, error?: string} */
+    public static function confirmTotp(int $userId, string $code): array
+    {
+        $stored = Database::fetchValue('SELECT totp_secret FROM users WHERE id = ?', [$userId]);
+        $secret = TotpService::decryptSecret($stored !== null ? (string) $stored : null);
+        if ($secret === null) {
+            return ['ok' => false, 'error' => 'Secret 2FA belum dibuat.'];
+        }
+        if (!TotpService::verify($secret, $code)) {
+            return ['ok' => false, 'error' => 'Kode 2FA tidak valid atau sudah kedaluwarsa.'];
+        }
+        Database::execute('UPDATE users SET totp_enabled = 1, updated_at = ? WHERE id = ?', [Database::nowUtc(), $userId]);
+        AuditLogger::log($userId, 'user.totp_enabled');
+        return ['ok' => true];
+    }
+
+    /** @return array{ok: bool, error?: string} */
+    public static function disableTotp(int $userId, string $code): array
+    {
+        $row = Database::fetchOne('SELECT totp_secret, totp_enabled FROM users WHERE id = ?', [$userId]);
+        if ($row === null || (int) $row['totp_enabled'] !== 1) {
+            return ['ok' => false, 'error' => '2FA belum aktif.'];
+        }
+        $secret = TotpService::decryptSecret((string) $row['totp_secret']);
+        if ($secret === null || !TotpService::verify($secret, $code)) {
+            return ['ok' => false, 'error' => 'Kode 2FA tidak valid.'];
+        }
+        Database::execute('UPDATE users SET totp_enabled = 0, totp_secret = NULL, updated_at = ? WHERE id = ?', [Database::nowUtc(), $userId]);
+        AuditLogger::log($userId, 'user.totp_disabled');
+        return ['ok' => true];
+    }
+
+    /** Verifikasi langkah kedua saat login. @return array{ok: bool, error?: string, user_id?: int} */
+    public static function completeTotpLogin(string $code): array
+    {
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            return ['ok' => false, 'error' => 'Sesi tidak aktif.'];
+        }
+        $userId = (int) ($_SESSION['totp_pending_id'] ?? 0);
+        $until = (int) ($_SESSION['totp_pending_until'] ?? 0);
+        if ($userId <= 0 || $until < time()) {
+            unset($_SESSION['totp_pending_id'], $_SESSION['totp_pending_until']);
+            return ['ok' => false, 'error' => 'Sesi verifikasi 2FA kedaluwarsa. Silakan masuk ulang.'];
+        }
+        $stored = Database::fetchValue('SELECT totp_secret FROM users WHERE id = ?', [$userId]);
+        $secret = TotpService::decryptSecret($stored !== null ? (string) $stored : null);
+        if ($secret === null || !TotpService::verify($secret, $code)) {
+            AuditLogger::log($userId, 'user.totp_failed');
+            return ['ok' => false, 'error' => 'Kode 2FA tidak valid.'];
+        }
+        unset($_SESSION['totp_pending_id'], $_SESSION['totp_pending_until']);
+        $user = Database::fetchOne('SELECT email FROM users WHERE id = ?', [$userId]);
+        self::linkPendingTeamInvites($userId, (string) ($user['email'] ?? ''));
+        SubscriptionService::ensureUserBilling($userId);
+        self::startUserSession($userId);
+        AuditLogger::log($userId, 'user.login_totp');
+        return ['ok' => true, 'user_id' => $userId];
+    }
+
+    public static function hasPendingTotp(): bool
+    {
+        return session_status() === PHP_SESSION_ACTIVE
+            && (int) ($_SESSION['totp_pending_id'] ?? 0) > 0
+            && (int) ($_SESSION['totp_pending_until'] ?? 0) >= time();
+    }
+
+    /** Cabut semua sesi login (naikkan epoch & bersihkan sesi saat ini). */
+    public static function revokeAllSessions(int $userId): int
+    {
+        Database::execute('UPDATE users SET session_epoch = session_epoch + 1, updated_at = ? WHERE id = ?', [Database::nowUtc(), $userId]);
+        $epoch = (int) (Database::fetchValue('SELECT session_epoch FROM users WHERE id = ?', [$userId]) ?? 0);
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            $_SESSION['session_epoch'] = $epoch;
+        }
+        AuditLogger::log($userId, 'user.sessions_revoked');
+        return $epoch;
+    }
+
+    /** Peran efektif pada tenant (owner/admin/viewer). */
+    public static function roleOf(int $userId): string
+    {
+        $membership = Database::fetchOne(
+            "SELECT role FROM team_members WHERE member_user_id = ? AND status = 'active' LIMIT 1",
+            [$userId]
+        );
+        return $membership !== null ? (string) $membership['role'] : 'owner';
+    }
+
     private static function startUserSession(int $userId): void
     {
         if (session_status() === PHP_SESSION_ACTIVE) {
             @session_regenerate_id(true);
             $_SESSION['user_id'] = $userId;
             $_SESSION['_csrf_token'] = bin2hex(random_bytes(32));
+            $_SESSION['session_epoch'] = (int) (Database::fetchValue('SELECT session_epoch FROM users WHERE id = ?', [$userId]) ?? 0);
         }
     }
 

@@ -23,6 +23,9 @@ CREATE TABLE IF NOT EXISTS `users` (
     `self_excluded` TINYINT(1) NOT NULL DEFAULT 0,
     `is_admin` TINYINT(1) NOT NULL DEFAULT 0,
     `email_verified_at` DATETIME NULL,
+    `totp_secret` VARCHAR(191) NULL,
+    `totp_enabled` TINYINT(1) NOT NULL DEFAULT 0,
+    `session_epoch` INT NOT NULL DEFAULT 0,
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
@@ -406,3 +409,82 @@ CREATE TABLE IF NOT EXISTS `app_settings` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 SET foreign_key_checks = 1;
+
+CREATE TABLE IF NOT EXISTS `email_outbox` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `to_email` VARCHAR(191) NOT NULL,
+  `subject` VARCHAR(255) NOT NULL,
+  `body` MEDIUMTEXT NOT NULL,
+  `transport` VARCHAR(16) NOT NULL DEFAULT 'log',
+  `status` VARCHAR(16) NOT NULL DEFAULT 'queued',
+  `attempts` INT NOT NULL DEFAULT 0,
+  `last_error` TEXT NULL,
+  `sent_at` DATETIME NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_outbox_status` (`status`, `created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `email_verifications` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `user_id` BIGINT UNSIGNED NOT NULL,
+  `token_hash` CHAR(64) NOT NULL,
+  `expires_at` DATETIME NOT NULL,
+  `used_at` DATETIME NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_email_verif_token` (`token_hash`),
+  KEY `idx_email_verif_user` (`user_id`, `expires_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `alert_rules` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `site_id` BIGINT UNSIGNED NOT NULL,
+  `user_id` BIGINT UNSIGNED NOT NULL,
+  `rule_type` VARCHAR(32) NOT NULL,
+  `threshold` DECIMAL(10,2) NOT NULL DEFAULT 0,
+  `window_minutes` INT NOT NULL DEFAULT 60,
+  `channel` VARCHAR(16) NOT NULL DEFAULT 'email',
+  `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+  `last_triggered_at` DATETIME NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_alert_rules_site` (`site_id`, `is_active`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `annotations` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `site_id` BIGINT UNSIGNED NOT NULL,
+  `user_id` BIGINT UNSIGNED NOT NULL,
+  `label` VARCHAR(160) NOT NULL,
+  `category` VARCHAR(24) NOT NULL DEFAULT 'note',
+  `happened_on` DATE NOT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_annotations_site` (`site_id`, `happened_on`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `goals` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `site_id` BIGINT UNSIGNED NOT NULL,
+  `name` VARCHAR(120) NOT NULL,
+  `match_type` VARCHAR(16) NOT NULL DEFAULT 'path',
+  `match_value` VARCHAR(191) NOT NULL,
+  `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_goals_site` (`site_id`, `is_active`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `web_vitals` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `site_id` BIGINT UNSIGNED NOT NULL,
+  `metric` VARCHAR(16) NOT NULL,
+  `value` DECIMAL(10,2) NOT NULL,
+  `rating` VARCHAR(16) NOT NULL DEFAULT 'unknown',
+  `path` VARCHAR(191) NULL,
+  `device_type` VARCHAR(16) NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_vitals_site` (`site_id`, `created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

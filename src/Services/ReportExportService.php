@@ -16,13 +16,13 @@ use From\Core\Chart;
  */
 final class ReportExportService
 {
-    public const WIDTH = 1600;
-    public const HEIGHT = 1131;
+    public const WIDTH = 1240;
+    public const HEIGHT = 1754;
 
-    private const MARGIN = 28;
-    private const COLS = 3;
-    private const ROWS = 4;
-    private const GAP = 14;
+    private const MARGIN = 24;
+    private const COLS = 2;
+    private const ROWS = 6;
+    private const GAP = 12;
 
     private const COUNTRY_NAMES = [
         'ID' => 'Indonesia', 'SG' => 'Singapura', 'MY' => 'Malaysia', 'US' => 'Amerika Serikat',
@@ -50,15 +50,15 @@ final class ReportExportService
         $svg .= '<defs><style>text{font-family:\'Helvetica Neue\',Helvetica,Arial,sans-serif;}</style></defs>';
 
         // ------------------------------------------------------------------ header
-        $svg .= self::text(self::e($appName), $m, 52, 30, '#0f172a', '700');
-        $svg .= self::text('Laporan kunjungan bulanan', $m, 76, 14, '#64748b');
-        $svg .= self::text(self::e((string) $period['label']), $w - $m, 56, 28, '#0f172a', '700', 'end');
-        $svg .= self::text(self::e($domain), $w - $m, 78, 13, '#64748b', '400', 'end');
-        $svg .= '<line x1="' . $m . '" y1="96" x2="' . ($w - $m) . '" y2="96" stroke="#e2e8f0" stroke-width="1"/>';
+        $svg .= self::text(self::e($appName), $m, 44, 26, '#0f172a', '700');
+        $svg .= self::text('Laporan kunjungan bulanan (A4 portrait)', $m, 64, 12, '#64748b');
+        $svg .= self::text(self::e((string) $period['label']), $w - $m, 46, 24, '#0f172a', '700', 'end');
+        $svg .= self::text(self::e($domain), $w - $m, 66, 12, '#64748b', '400', 'end');
+        $svg .= '<line x1="' . $m . '" y1="82" x2="' . ($w - $m) . '" y2="82" stroke="#e2e8f0" stroke-width="1"/>';
 
         // ------------------------------------------------------------------ KPI strip
-        $kpiTop = 108;
-        $kpiHeight = 58;
+        $kpiTop = 94;
+        $kpiHeight = 54;
         $kpiData = [
             ['Pageview', self::num((int) $summary['pageviews'])],
             ['Visitor unik', self::num((int) $summary['unique_visitors'])],
@@ -72,13 +72,13 @@ final class ReportExportService
         foreach ($kpiData as $index => $kpi) {
             $x = $m + $index * ($kpiWidth + 8);
             $svg .= '<rect x="' . self::n($x) . '" y="' . $kpiTop . '" width="' . self::n($kpiWidth) . '" height="' . $kpiHeight . '" rx="8" fill="#f8fafc" stroke="#e2e8f0"/>';
-            $svg .= self::text(self::e(mb_strtoupper($kpi[0])), self::n($x + 12), $kpiTop + 22, 10, '#94a3b8', '600');
-            $svg .= self::text(self::e($kpi[1]), self::n($x + 12), $kpiTop + 45, 20, '#0f172a', '700');
+            $svg .= self::text(self::e(mb_strtoupper($kpi[0])), self::n($x + 10), $kpiTop + 20, 9, '#94a3b8', '600');
+            $svg .= self::text(self::e($kpi[1]), self::n($x + 10), $kpiTop + 42, 18, '#0f172a', '700');
         }
 
         // ------------------------------------------------------------------ panels
-        $gridTop = $kpiTop + $kpiHeight + 14;
-        $footerSpace = 26;
+        $gridTop = $kpiTop + $kpiHeight + 12;
+        $footerSpace = 22;
         $panelWidth = ($w - 2 * $m - (self::COLS - 1) * self::GAP) / self::COLS;
         $panelHeight = (self::HEIGHT - $gridTop - $footerSpace - (self::ROWS - 1) * self::GAP) / self::ROWS;
 
@@ -139,26 +139,26 @@ final class ReportExportService
             $x = $m + $col * ($panelWidth + self::GAP);
             $y = $gridTop + $row * ($panelHeight + self::GAP);
             $svg .= '<rect x="' . self::n($x) . '" y="' . self::n($y) . '" width="' . self::n($panelWidth) . '" height="' . self::n($panelHeight) . '" rx="8" fill="#ffffff" stroke="#e2e8f0"/>';
-            $svg .= self::text(self::e(mb_strtoupper((string) $panel['title'])), self::n($x + 14), self::n($y + 24), 11, '#475569', '700');
-            $svg .= self::text(self::e((string) $panel['sub']), self::n($x + 14), self::n($y + 41), 10, '#94a3b8');
+            $svg .= self::text(self::e(mb_strtoupper((string) $panel['title'])), self::n($x + 16), self::n($y + 22), 11, '#475569', '700');
+            $svg .= self::text(self::e((string) $panel['sub']), self::n($x + 16), self::n($y + 37), 9.5, '#94a3b8');
 
-            $bodyY = $y + 50;
-            $bodyH = $panelHeight - 62;
+            $bodyY = $y + 46;
+            $bodyH = $panelHeight - 58;
             if ($panel['kind'] === 'donut') {
-                $size = (int) min(108, $bodyH);
-                $svg .= Chart::embed(Chart::donut($panel['rows'], $panel['labelKey'], $panel['valueKey'], $size, $panel['maxRows']), (int) ($x + 16), (int) ($bodyY + 4), $size, $size);
-                $svg .= '<g transform="translate(' . self::n($x + 16 + $size + 14) . ' ' . self::n($bodyY + 18) . ')">'
-                    . self::legend($panel['rows'], $panel['labelKey'], $panel['valueKey'], $panel['maxRows'], (int) ($panelWidth - $size - 60))
+                $size = (int) min(112, $bodyH);
+                $svg .= Chart::embed(Chart::donut($panel['rows'], $panel['labelKey'], $panel['valueKey'], $size, $panel['maxRows']), (int) ($x + 16), (int) ($bodyY + 6), $size, $size);
+                $svg .= '<g transform="translate(' . self::n($x + 16 + $size + 16) . ' ' . self::n($bodyY + 26) . ')">'
+                    . self::legend($panel['rows'], $panel['labelKey'], $panel['valueKey'], $panel['maxRows'], (int) ($panelWidth - $size - 72))
                     . '</g>';
             } elseif ($panel['kind'] === 'note') {
-                $svg .= self::text(self::e((string) $panel['body']), self::n($x + 16), self::n($bodyY + 26), 11, '#94a3b8');
+                $svg .= self::text(self::e((string) $panel['body']), self::n($x + 16), self::n($bodyY + 28), 11, '#94a3b8');
             } else {
-                $svg .= Chart::embed((string) $panel['body'], (int) ($x + 14), (int) $bodyY, (int) ($panelWidth - 28), (int) $bodyH);
+                $svg .= Chart::embed((string) $panel['body'], (int) ($x + 16), (int) $bodyY, (int) ($panelWidth - 32), (int) $bodyH);
             }
         }
 
         // ------------------------------------------------------------------ footer
-        $footerY = self::HEIGHT - 16;
+        $footerY = self::HEIGHT - 12;
         $svg .= self::text(
             'Dibuat ' . gmdate('Y-m-d H:i') . ' UTC · data mentah disimpan ' . (int) $period['retention_days'] . ' hari · IP pengunjung tidak pernah disimpan',
             $m,
@@ -223,10 +223,10 @@ final class ReportExportService
         foreach ($rows as $index => $row) {
             $value = (int) ($row[$valueKey] ?? 0);
             $percent = round(($value / $total) * 100, 1);
-            $lineY = $index * 17;
+            $lineY = $index * 19;
             $out .= '<circle cx="4" cy="' . ($lineY - 4) . '" r="4" fill="' . Chart::PALETTE[$index % count(Chart::PALETTE)] . '"/>';
-            $out .= self::text(self::e(mb_strimwidth((string) ($row[$labelKey] ?? ''), 0, 24, '…')), 16, $lineY, 11, '#334155');
-            $out .= self::text(self::num($value) . ' · ' . $percent . '%', $width, $lineY, 10, '#64748b', '400', 'end');
+            $out .= self::text(self::e(mb_strimwidth((string) ($row[$labelKey] ?? ''), 0, 28, '…')), 18, $lineY, 12, '#334155');
+            $out .= self::text(self::num($value) . ' · ' . $percent . '%', $width, $lineY, 11, '#64748b', '400', 'end');
         }
         return $out;
     }
@@ -258,7 +258,7 @@ final class ReportExportService
         return number_format($value, 0, ',', '.');
     }
 
-    private static function text(string $content, int|float|string $x, int|float|string $y, int $size, string $fill, string $weight = '400', string $anchor = 'start'): string
+    private static function text(string $content, int|float|string $x, int|float|string $y, int|float $size, string $fill, string $weight = '400', string $anchor = 'start'): string
     {
         return '<text x="' . self::n((float) $x) . '" y="' . self::n((float) $y) . '" font-size="' . $size
             . '" fill="' . $fill . '" font-weight="' . $weight . '"' . ($anchor !== 'start' ? ' text-anchor="' . $anchor . '"' : '') . '>'

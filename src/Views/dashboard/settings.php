@@ -350,3 +350,104 @@ $currentDigest = (string) ($user['digest_frequency'] ?? 'none');
     });
 })();
 </script>
+
+<?php
+/** @var array<string, mixed> $security */
+$security = $security ?? [];
+$csrfSecurity = Security::csrfToken();
+$securityNotices = [
+    'verification_sent' => 'Tautan verifikasi dikirim ke email Anda.',
+    'verification_failed' => 'Verifikasi tidak dapat dikirim (mungkin email sudah terverifikasi).',
+    'totp_setup' => 'Secret 2FA dibuat. Pindai QR/link lalu masukkan kode 6 digit untuk mengaktifkan.',
+    'totp_enabled' => '2FA berhasil diaktifkan.',
+    'totp_disabled' => '2FA dinonaktifkan.',
+    'totp_invalid' => 'Kode 2FA tidak valid.',
+    'totp_error' => '2FA tidak dapat diaktifkan.',
+    'sessions_revoked' => 'Semua sesi lain telah dicabut.',
+];
+?>
+<section class="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-3">
+    <div class="from-card p-4 lg:col-span-2">
+        <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Keamanan akun</h2>
+        <p class="mt-0.5 text-[10px] text-slate-400">Verifikasi email, autentikasi dua langkah (TOTP), dan kontrol sesi</p>
+
+        <?php if (isset($securityNotices[$notice ?? ''])): ?>
+            <div class="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300">
+                <?= Security::e($securityNotices[$notice]) ?>
+            </div>
+        <?php endif; ?>
+
+        <div class="mt-3 space-y-3 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2.5 dark:bg-slate-800/50">
+                <div>
+                    <p class="font-semibold text-slate-700 dark:text-slate-200">Email <?= Security::e((string) $user['email']) ?></p>
+                    <p class="text-[10px] text-slate-400">
+                        <?= !empty($security['email_verified']) ? 'Terverifikasi' : 'Belum terverifikasi' ?>
+                        · transport email: <?= Security::e((string) ($security['mail_transport'] ?? 'log')) ?>
+                    </p>
+                </div>
+                <?php if (empty($security['email_verified'])): ?>
+                    <form method="post" action="/app/settings">
+                        <input type="hidden" name="_csrf" value="<?= Security::e($csrfSecurity) ?>">
+                        <input type="hidden" name="action" value="request_verification">
+                        <button type="submit" class="from-btn-secondary py-1.5 text-xs">Kirim verifikasi</button>
+                    </form>
+                <?php endif; ?>
+            </div>
+
+            <div class="rounded-lg bg-slate-50 px-3 py-2.5 dark:bg-slate-800/50">
+                <p class="font-semibold text-slate-700 dark:text-slate-200">
+                    2FA: <?= !empty($security['totp_enabled']) ? 'aktif' : 'belum aktif' ?>
+                </p>
+                <?php if (empty($security['totp_enabled'])): ?>
+                    <?php if (!empty($security['totp_setup']['secret'])): ?>
+                        <p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Secret (masukkan manual ke aplikasi authenticator):</p>
+                        <code class="mt-1 block break-all rounded bg-white px-2 py-1 font-mono text-[11px] text-slate-700 dark:bg-slate-900 dark:text-slate-200"><?= Security::e((string) $security['totp_setup']['secret']) ?></code>
+                        <a href="<?= Security::e((string) $security['totp_setup']['uri']) ?>" class="mt-1 inline-block break-all text-[10px] text-emerald-600 hover:underline dark:text-emerald-400"><?= Security::e((string) $security['totp_setup']['uri']) ?></a>
+                        <form method="post" action="/app/settings" class="mt-2 flex gap-2">
+                            <input type="hidden" name="_csrf" value="<?= Security::e($csrfSecurity) ?>">
+                            <input type="hidden" name="action" value="totp_confirm">
+                            <input name="code" inputmode="numeric" maxlength="6" required placeholder="Kode 6 digit" class="from-input py-1.5 text-xs">
+                            <button type="submit" class="from-btn-primary py-1.5 text-xs">Aktifkan</button>
+                        </form>
+                    <?php else: ?>
+                        <form method="post" action="/app/settings" class="mt-2">
+                            <input type="hidden" name="_csrf" value="<?= Security::e($csrfSecurity) ?>">
+                            <input type="hidden" name="action" value="totp_start">
+                            <button type="submit" class="from-btn-secondary py-1.5 text-xs">Aktifkan 2FA</button>
+                        </form>
+                    <?php endif; ?>
+                <?php else: ?>
+                    <form method="post" action="/app/settings" class="mt-2 flex gap-2">
+                        <input type="hidden" name="_csrf" value="<?= Security::e($csrfSecurity) ?>">
+                        <input type="hidden" name="action" value="totp_disable">
+                        <input name="code" inputmode="numeric" maxlength="6" required placeholder="Kode 6 digit" class="from-input py-1.5 text-xs">
+                        <button type="submit" class="from-btn-secondary py-1.5 text-xs">Nonaktifkan 2FA</button>
+                    </form>
+                <?php endif; ?>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2.5 dark:bg-slate-800/50">
+                <div>
+                    <p class="font-semibold text-slate-700 dark:text-slate-200">Sesi login</p>
+                    <p class="text-[10px] text-slate-400">Epoch sesi #<?= (int) ($security['session_epoch'] ?? 0) ?> · peran <?= Security::e((string) ($security['role'] ?? 'owner')) ?></p>
+                </div>
+                <form method="post" action="/app/settings" onsubmit="return confirm('Cabut semua sesi lain? Anda akan tetap masuk di perangkat ini.');">
+                    <input type="hidden" name="_csrf" value="<?= Security::e($csrfSecurity) ?>">
+                    <input type="hidden" name="action" value="revoke_sessions">
+                    <button type="submit" class="from-btn-secondary py-1.5 text-xs">Cabut semua sesi lain</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="from-card p-4">
+        <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Catatan admin</h2>
+        <ul class="mt-2 space-y-1.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+            <li>Transport email &amp; SMTP diatur di <span class="font-mono">/admin/settings</span> grup <em>Email</em>.</li>
+            <li>Bila <em>wajib verifikasi email</em> aktif, akun baru harus mengklik tautan sebelum bisa masuk.</li>
+            <li>2FA memakai TOTP standar (Google Authenticator, 1Password, Authy).</li>
+            <li>Mencabut sesi menaikkan epoch sehingga perangkat lain otomatis keluar.</li>
+        </ul>
+    </div>
+</section>

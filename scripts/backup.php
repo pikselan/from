@@ -15,7 +15,9 @@ if (PHP_SAPI !== 'cli' && !defined('FROM_CLI_MODE')) {
     exit('CLI only.');
 }
 
-define('FROM_CLI_MODE', true);
+if (!defined('FROM_CLI_MODE')) {
+    define('FROM_CLI_MODE', true);
+}
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 
 use From\Core\Config;

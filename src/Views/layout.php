@@ -35,6 +35,7 @@ $navItems = [
     'security' => ['label' => 'Security & TLS', 'href' => '/app/security', 'icon' => 'shield'],
     'uptime' => ['label' => 'Uptime & Latency', 'href' => '/app/uptime', 'icon' => 'activity'],
     'reports' => ['label' => 'Laporan Lengkap', 'href' => '/app/reports', 'icon' => 'report'],
+    'growth' => ['label' => 'Growth & Alert', 'href' => '/app/growth', 'icon' => 'chart'],
     'sites' => ['label' => 'Domains & Snippet', 'href' => '/app/sites', 'icon' => 'globe'],
     'billing' => ['label' => 'Billing & Kuota', 'href' => '/app/billing', 'icon' => 'card'],
     'settings' => ['label' => 'Pengaturan & Tim', 'href' => '/app/settings', 'icon' => 'settings'],

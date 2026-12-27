@@ -47,6 +47,16 @@ final class Chart
             $title = trim(($row['label'] ?? '') . ': ' . number_format($value, 0, ',', '.') . ($row['hint'] ?? ''));
             $svg .= '<rect x="' . self::n($x) . '" y="' . self::n($y) . '" width="' . self::n($barWidth) . '" height="' . self::n(max(2.0, $barHeight)) . '" rx="2" fill="' . $color . '"><title>' . self::e($title) . '</title></rect>';
         }
+        if ($showLabels && $count <= 13) {
+            foreach ($rows as $index => $row) {
+                $value = (int) $row['value'];
+                if ($value === 0) {
+                    continue;
+                }
+                $barTop = $plotHeight - ($max > 0 ? ($value / $max) * ($plotHeight - 6) : 0);
+                $svg .= '<text x="' . self::n($index * $slot + $slot / 2) . '" y="' . self::n(max(7, $barTop - 2)) . '" font-size="7" text-anchor="middle" fill="#334155" fill-opacity="0.85">' . self::e(number_format($value, 0, ',', '.')) . '</text>';
+            }
+        }
         if ($showLabels) {
             $step = max(1, (int) ceil($count / 9));
             $labelIndexes = [];
@@ -206,8 +216,20 @@ final class Chart
         }
         $area = $line . ' L' . self::BASE_W . ' 100 L0 100 Z';
         $svg = '<svg viewBox="0 0 ' . self::BASE_W . ' 100" preserveAspectRatio="none" class="w-full" style="display:block;height:' . $height . 'px" role="img">';
+        $svg .= '<line x1="0" y1="96" x2="' . self::BASE_W . '" y2="96" stroke="#e2e8f0" stroke-width="1"/>';
         $svg .= '<path d="' . $area . '" fill="#059669" fill-opacity="0.15"/>';
         $svg .= '<path d="' . $line . '" fill="none" stroke="#059669" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>';
+        $peakIndex = 0;
+        $peakValue = -1;
+        foreach ($rows as $i => $row) {
+            if ((int) $row['value'] > $peakValue) {
+                $peakValue = (int) $row['value'];
+                $peakIndex = $i;
+            }
+        }
+        if ($peakValue > 0) {
+            $svg .= '<text x="' . $points[$peakIndex][0] . '" y="' . max(8, $points[$peakIndex][1] - 4) . '" font-size="7" text-anchor="middle" fill="#047857">' . self::e(number_format($peakValue, 0, ',', '.')) . '</text>';
+        }
         foreach ($points as $index => $point) {
             if ($count > 31 && $index % 3 !== 0) {
                 continue;

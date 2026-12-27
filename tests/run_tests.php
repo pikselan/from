@@ -50,7 +50,14 @@ use From\Core\SsrfGuard;
 use From\Services\AdminService;
 use From\Services\ReportExportService;
 use From\Services\ReportService;
+use From\Services\AlertRuleService;
 use From\Services\AlertService;
+use From\Services\GrowthService;
+use From\Services\InvoiceService;
+use From\Services\MailService;
+use From\Services\OpsService;
+use From\Services\TotpService;
+use From\Services\VitalsService;
 use From\Services\AnalyticsService;
 use From\Services\AuthService;
 use From\Services\BillingService;
@@ -70,7 +77,7 @@ foreach (array_slice($argv ?? [], 1) as $arg) {
     } elseif ($arg === '--verbose' || $arg === '-v') {
         $options['verbose'] = true;
     } elseif ($arg === '--help' || $arg === '-h') {
-        echo "Usage: php tests/run_tests.php [--verbose] [--group=schema|core|plans|auth|sites|analytics|billing|monitoring|audits|settings|admin|config|reports]\n";
+        echo "Usage: php tests/run_tests.php [--verbose] [--group=schema|core|plans|auth|sites|analytics|billing|monitoring|audits|settings|admin|config|reports|ops]\n";
         exit(0);
     }
 }
@@ -193,8 +200,8 @@ if ($shouldRun('schema')) {
 
     preg_match_all('/CREATE TABLE(?: IF NOT EXISTS)? `(\w+)` \((.*?)\n\) ENGINE/s', $mysqlSchema, $mysqlTables, PREG_SET_ORDER);
     preg_match_all('/CREATE TABLE IF NOT EXISTS (\w+) \((.*?)\n\);/s', $sqliteSchema, $sqliteTables, PREG_SET_ORDER);
-    $suite->assertSame('schema: 22 tables in mysql DDL', 22, count($mysqlTables));
-    $suite->assertSame('schema: 22 tables in sqlite DDL', 22, count($sqliteTables));
+    $suite->assertSame('schema: 28 tables in mysql DDL', 28, count($mysqlTables));
+    $suite->assertSame('schema: 28 tables in sqlite DDL', 28, count($sqliteTables));
 
     $mysqlByName = [];
     foreach ($mysqlTables as $table) {
@@ -1048,13 +1055,96 @@ if ($shouldRun('reports')) {
     $suite->assertContains('chart: embed fallback teks', 'Belum ada data', Chart::embed(Chart::emptyState(40), 0, 0, 100, 40));
 
     $sheet = ReportExportService::visual($report, ['domain' => 'contoh.test']);
-    $suite->assertContains('export: kanvas A4 landscape', 'width="1600" height="1131"', $sheet);
+    $suite->assertContains('export: kanvas A4 portrait', 'width="1240" height="1754"', $sheet);
     $suite->assertContains('export: memuat domain aktif', 'contoh.test', $sheet);
     $suite->assertContains('export: memuat label periode', 'Maret 2026', $sheet);
     $suite->assertContains('export: memuat panel locales', 'LOCALES (TOP 25)', $sheet);
     $suite->assertContains('export: memuat catatan privasi', 'IP pengunjung tidak pernah disimpan', $sheet);
     $suite->assertSame('export: semua svg tertutup', substr_count($sheet, '<svg'), substr_count($sheet, '</svg>'));
     $suite->assertSame('export: tiga belas svg (lembar + 12 panel)', 13, substr_count($sheet, '<svg'));
+}
+
+
+// ---------------------------------------------------------------------------
+// Ops, keamanan akun & growth (Fase 9)
+// ---------------------------------------------------------------------------
+$suite->startGroup('ops');
+
+// TOTP (RFC 6238) — veem kode konsisten & verifikasi jendela waktu
+$secret = TotpService::generateSecret();
+$suite->assertTrue('ops: secret base32 valid', preg_match('/^[A-Z2-7]{16,}$/', $secret) === 1, $secret);
+$suite->assertSame('ops: base32 roundtrip utuh', $secret, TotpService::base32Encode(TotpService::base32Decode($secret)));
+$fixedTs = 1770000000;
+$suite->assertSame('ops: TOTP 6 digit deterministik', TotpService::code($secret, $fixedTs), TotpService::code($secret, $fixedTs));
+$suite->assertTrue('ops: TOTP verifikasi kode saat ini', TotpService::verify($secret, TotpService::code($secret)));
+$suite->assertFalse('ops: TOTP menolak kode salah', TotpService::verify($secret, '000000'));
+$suite->assertContains('ops: otpauth URI berisi secret', 'secret=' . $secret, TotpService::otpauthUri($secret, 'demo@from.app', 'From'));
+
+// Email outbox (transport log)
+$queued = MailService::queue('tester@from.app', 'Uji antrean email', 'Isi email uji');
+$suite->assertTrue('ops: email masuk antrean', $queued > 0, $queued);
+$flush = MailService::flush(5);
+$suite->assertTrue('ops: antrean email diproses', $flush['sent'] >= 1, $flush);
+$suite->assertSame('ops: transport email default log', 'log', MailService::transport());
+
+// Health & retensi
+$health = OpsService::health();
+$suite->assertTrue('ops: health memuat 7 pemeriksaan', count($health['checks']) === 7, count($health['checks']));
+$suite->assertTrue('ops: health database ok', (bool) ($health['checks'][0]['ok'] ?? false));
+$purge = OpsService::purgeOldData(1);
+$suite->assertTrue('ops: purge retensi mengembalikan cutoff', isset($purge['cutoff']) && $purge['cutoff'] !== '');
+$suite->assertContains('ops: format ukuran manusiawi', 'KB', OpsService::humanSize(2048));
+
+// Growth: anotasi, goal & funnel
+$growthSite = Database::fetchOne('SELECT id, user_id FROM sites ORDER BY id ASC LIMIT 1');
+if ($growthSite === null) {
+    // Grup ini bisa dijalankan mandiri (--group=ops): buat fixture minimal.
+    $fixtureEmail = 'ops-fixture-' . getmypid() . '@from.app';
+    AuthService::register('Ops Fixture', $fixtureEmail, 'OpsFixture2026!');
+    $fixtureUser = Database::fetchOne('SELECT id FROM users WHERE email = ?', [$fixtureEmail]);
+    $growthUserId = (int) ($fixtureUser['id'] ?? 0);
+    Database::execute(
+        'INSERT INTO sites (user_id, name, site_key, domain, timezone, is_active, is_locked, created_at, updated_at) VALUES (?, ?, ?, ?, \'UTC\', 1, 0, ?, ?)',
+        [$growthUserId, 'Ops Fixture', substr(hash('sha1', $fixtureEmail), 0, 16), 'ops-fixture.example.test', Database::nowUtc(), Database::nowUtc()]
+    );
+    $growthSiteId = (int) Database::fetchValue('SELECT MAX(id) FROM sites WHERE user_id = ?', [$growthUserId]);
+} else {
+    $growthUserId = (int) $growthSite['user_id'];
+    $growthSiteId = (int) $growthSite['id'];
+}
+$annotation = GrowthService::addAnnotation($growthSiteId, $growthUserId, 'Deploy uji', 'deploy', gmdate('Y-m-d'));
+$suite->assertTrue('ops: anotasi tersimpan', !empty($annotation['ok']), $annotation);
+$suite->assertTrue('ops: anotasi terbaca', count(GrowthService::annotations($growthSiteId)) >= 1);
+$goal = GrowthService::addGoal($growthSiteId, $growthUserId, 'Halaman harga', 'path', 'harga');
+$suite->assertTrue('ops: goal tersimpan', !empty($goal['ok']), $goal);
+$funnel = GrowthService::funnel($growthSiteId, gmdate('Y-m-d H:i:s', time() - 86400), gmdate('Y-m-d H:i:s', time() + 86400));
+$suite->assertTrue('ops: funnel menghitung goal', count($funnel['goals']) >= 1, $funnel['goals']);
+
+// Alert rules
+Database::execute('INSERT INTO raw_events (site_id, visitor_hash, session_id, event_type, path, created_at) VALUES (?, ?, \'sess-alert\', \'404\', \'/hilang-uji\', ?)', [$growthSiteId, 'alert-hash', Database::nowUtc()]);
+$rule = AlertRuleService::create($growthUserId, $growthSiteId, 'not_found_spike', 1, 60, 'inapp');
+$suite->assertTrue('ops: aturan alert dibuat', !empty($rule['ok']), $rule);
+$evaluated = AlertRuleService::evaluate();
+$suite->assertTrue('ops: cron alert mengevaluasi aturan', $evaluated['evaluated'] >= 1 && $evaluated['triggered'] >= 1, $evaluated);
+$suite->assertTrue('ops: aturan alert terdaftar', count(AlertRuleService::listForOwner($growthUserId)) >= 1);
+
+// Web vitals
+$suite->assertSame('ops: rating CLS good', 'good', VitalsService::rating('cls', 0.05));
+$suite->assertSame('ops: rating LCP poor', 'poor', VitalsService::rating('lcp', 5000));
+$suite->assertTrue('ops: sampel vitals tersimpan', VitalsService::record($growthSiteId, 'lcp', 2100, '/', 'desktop'));
+$vitals = VitalsService::summary($growthSiteId, 30);
+$suite->assertTrue('ops: ringkasan vitals memuat LCP', ($vitals[0]['samples'] ?? 0) >= 1, $vitals[0]);
+
+// Invoice PDF (header & trailer valid)
+$paymentId = (int) Database::fetchValue('SELECT id FROM payment_logs ORDER BY id ASC LIMIT 1');
+if ($paymentId > 0) {
+    $paymentRow = Database::fetchOne('SELECT p.*, u.name AS customer_name, u.email AS customer_email FROM payment_logs p JOIN users u ON u.id = p.user_id WHERE p.id = ?', [$paymentId]);
+    if ($paymentRow !== null) {
+        $pdf = InvoiceService::render($paymentRow);
+        $suite->assertTrue('ops: invoice PDF diawali %PDF', str_starts_with($pdf, '%PDF-1.4'));
+        $suite->assertContains('ops: invoice PDF punya trailer', '%%EOF', $pdf);
+        $suite->assertContains('ops: nomor invoice FROM-', 'FROM-', InvoiceService::number($paymentRow));
+    }
 }
 
 // ---------------------------------------------------------------------------

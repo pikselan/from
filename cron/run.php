@@ -14,6 +14,9 @@ declare(strict_types=1);
  *   php cron/run.php --module=uptime
  *   php cron/run.php --module=audits
  *   php cron/run.php --module=digest
+ *   php cron/run.php --module=mail
+ *   php cron/run.php --module=alerts
+ *   php cron/run.php --module=ops
  */
 
 if (PHP_SAPI !== 'cli' && !defined('FROM_CLI_MODE')) {
@@ -49,7 +52,7 @@ foreach (array_slice($cliArgs, 1) as $arg) {
         $extraOptions['lookback_days'] = (int) substr($arg, 11);
     } elseif ($arg === '--help' || $arg === '-h') {
         echo "From cron runner\n\n";
-        echo "Usage: php cron/run.php [--module=all|rollup|maintenance|uptime|audits|digest] [--json] [--force] [--lookback=DAYS]\n\n";
+        echo "Usage: php cron/run.php [--module=all|rollup|maintenance|uptime|audits|digest|mail|alerts|ops] [--json] [--force] [--lookback=DAYS]\n\n";
         echo "  --module=NAME   Run a single module (default: all)\n";
         echo "  --json          Emit machine-readable JSON summary\n";
         echo "  --force         Ignore an existing flock (use with care)\n";
@@ -58,7 +61,7 @@ foreach (array_slice($cliArgs, 1) as $arg) {
     }
 }
 
-$validModules = ['all', 'rollup', 'maintenance', 'uptime', 'audits', 'digest'];
+$validModules = ['all', 'rollup', 'maintenance', 'uptime', 'audits', 'digest', 'mail', 'alerts', 'ops'];
 if (!in_array($moduleFilter, $validModules, true)) {
     fwrite(STDERR, "Invalid --module value: {$moduleFilter}. Allowed: " . implode(', ', $validModules) . "\n");
     exit(2);
@@ -98,9 +101,12 @@ $taskMap = [
     'uptime' => __DIR__ . '/tasks/uptime.php',
     'audits' => __DIR__ . '/tasks/audits.php',
     'digest' => __DIR__ . '/tasks/digest.php',
+    'mail' => __DIR__ . '/tasks/mail.php',
+    'alerts' => __DIR__ . '/tasks/alerts.php',
+    'ops' => __DIR__ . '/tasks/ops.php',
 ];
 
-$toRun = $moduleFilter === 'all' ? ['rollup', 'maintenance', 'uptime', 'audits', 'digest'] : [$moduleFilter];
+$toRun = $moduleFilter === 'all' ? ['rollup', 'maintenance', 'uptime', 'audits', 'digest', 'mail', 'alerts', 'ops'] : [$moduleFilter];
 $startedAt = microtime(true);
 $results = [];
 $errors = [];
@@ -169,16 +175,16 @@ function selfRecordCronState(string $module, string $status, array $meta): void
     try {
         $now = Database::nowUtc();
         $metaJson = json_encode($meta, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        $existing = Database::fetchOne('SELECT module FROM cron_state WHERE module = ?', [$module]);
+        $existing = Database::fetchOne('SELECT task_name FROM cron_state WHERE task_name = ?', [$module]);
         if ($existing === null) {
             Database::execute(
-                'INSERT INTO cron_state (module, last_run_at, last_status, last_meta_json, updated_at) VALUES (?, ?, ?, ?, ?)',
-                [$module, $now, $status, $metaJson, $now]
+                'INSERT INTO cron_state (task_name, last_run_at, last_status, last_meta_json) VALUES (?, ?, ?, ?)',
+                [$module, $now, $status, $metaJson]
             );
         } else {
             Database::execute(
-                'UPDATE cron_state SET last_run_at = ?, last_status = ?, last_meta_json = ?, updated_at = ? WHERE module = ?',
-                [$now, $status, $metaJson, $now, $module]
+                'UPDATE cron_state SET last_run_at = ?, last_status = ?, last_meta_json = ? WHERE task_name = ?',
+                [$now, $status, $metaJson, $module]
             );
         }
     } catch (\Throwable) {
