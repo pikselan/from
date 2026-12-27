@@ -341,6 +341,8 @@ English tidak pernah kosong dan terjemahan bisa ditambah bertahap.
   `relative h-44/48 w-full min-w-0`; di layar ≤640px ukuran font, jumlah tick, dan panjang label legenda
   diturunkan otomatis. Grafik SVG dashboard memakai `preserveAspectRatio="xMidYMid meet"`.
 - Tombol **Cetak** hanya membuka **satu** dialog cetak (flag `printed` + tunggu `img.onload`).
+- Aset statis memakai versi otomatis `?v=<mtime>` (`From\Core\Asset::url()`), jadi CSS/JS terbaru
+  selalu terpakai setelah rebuild Tailwind.
 
 ### Perlindungan `/admin`
 - `AdminRouter` menolak semua rute `/admin*` kecuali sesi login aktif **dan** `users.is_admin = 1`

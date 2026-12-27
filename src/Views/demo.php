@@ -37,7 +37,7 @@ $isLoggedIn = !empty($_SESSION['user_id']);
             } catch (e) {}
         })();
     </script>
-    <link rel="stylesheet" href="/assets/css/app.css">
+    <link rel="stylesheet" href="<?= \From\Core\Asset::url('/assets/css/app.css') ?>">
     <?php if ($siteKey !== '' && $hostMatches): ?>
         <script defer data-site-id="<?= Security::e($siteKey) ?>" src="/t.js"></script>
     <?php endif; ?>

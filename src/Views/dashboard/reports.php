@@ -490,7 +490,7 @@ $topDevice = $report['devices'][0] ?? null;
 </p>
 
 <script type="application/json" id="report-chart-data"><?= json_encode($charts, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?></script>
-<script src="/assets/vendor/chart.umd.js"></script>
+<script src="<?= \From\Core\Asset::url('/assets/vendor/chart.umd.js') ?>"></script>
 <script>
     (function () {
         var el = document.getElementById('report-chart-data');

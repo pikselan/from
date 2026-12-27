@@ -34,7 +34,7 @@ $appName = SettingsService::appName();
             } catch (e) {}
         })();
     </script>
-    <link rel="stylesheet" href="/assets/css/app.css">
+    <link rel="stylesheet" href="<?= \From\Core\Asset::url('/assets/css/app.css') ?>">
 </head>
 <body class="flex min-h-full items-center justify-center bg-slate-50 px-4 py-10 font-sans antialiased dark:bg-[#0a100f]">
     <main class="from-card w-full max-w-md p-6 text-center">

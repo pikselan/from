@@ -20,7 +20,7 @@ $csrfToken = Security::csrfToken();
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= Security::e(Brand::title(t('Two-factor verification'))) ?></title>
     <script>(function(){try{if(localStorage.getItem('from_theme')==='dark')document.documentElement.classList.add('dark');}catch(e){}})();</script>
-    <link rel="stylesheet" href="/assets/css/app.css">
+    <link rel="stylesheet" href="<?= \From\Core\Asset::url('/assets/css/app.css') ?>">
 </head>
 <body class="min-h-full flex items-center justify-center bg-slate-50 p-4 font-sans dark:bg-[#0b1210]">
     <div class="w-full max-w-sm">

@@ -45,7 +45,7 @@ $adminNav = [
             } catch (e) {}
         })();
     </script>
-    <link rel="stylesheet" href="/assets/css/app.css">
+    <link rel="stylesheet" href="<?= \From\Core\Asset::url('/assets/css/app.css') ?>">
 </head>
 <body class="h-full font-sans antialiased bg-slate-50 dark:bg-[#0b1210]">
 <header class="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0e1614]">

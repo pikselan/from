@@ -45,7 +45,7 @@ $renderSimpleList = static function (array $items, string $emptyText): void {
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= Security::e(Brand::title(t('Public statistics'))) ?></title>
-    <link rel="stylesheet" href="/assets/css/app.css">
+    <link rel="stylesheet" href="<?= \From\Core\Asset::url('/assets/css/app.css') ?>">
 </head>
 <body class="min-h-full font-sans antialiased bg-slate-50 text-slate-900 dark:bg-[#0b1210] dark:text-slate-100">
     <?php if ($showWatermark): ?>
@@ -126,7 +126,7 @@ $renderSimpleList = static function (array $items, string $emptyText): void {
         <?php endif; ?>
     </main>
 
-    <script src="/assets/js/charts.js"></script>
+    <script src="<?= \From\Core\Asset::url('/assets/js/charts.js') ?>"></script>
     <script>
     (function () {
         var trend = <?= json_encode($trend, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;

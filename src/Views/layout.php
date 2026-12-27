@@ -69,7 +69,7 @@ $navItems = [
             } catch (e) {}
         })();
     </script>
-    <link rel="stylesheet" href="/assets/css/app.css">
+    <link rel="stylesheet" href="<?= \From\Core\Asset::url('/assets/css/app.css') ?>">
 </head>
 <body class="h-full font-sans antialiased" data-csrf="<?= Security::e($csrfToken) ?>" data-site-id="<?= $siteIdParam ?>" data-self-excluded="<?= $selfExcluded ? '1' : '0' ?>">
 <div class="flex min-h-full">
@@ -309,7 +309,7 @@ $navItems = [
 <!-- Toast Container -->
 <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm"></div>
 
-<script src="/assets/js/charts.js"></script>
-<script src="/assets/js/app.js"></script>
+<script src="<?= \From\Core\Asset::url('/assets/js/charts.js') ?>"></script>
+<script src="<?= \From\Core\Asset::url('/assets/js/app.js') ?>"></script>
 </body>
 </html>

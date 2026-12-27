@@ -374,3 +374,8 @@ Status Legenda: `[ ]` Belum mulai | `[-]` Sedang dikerjakan | `[x]` Selesai
   tidak pernah menampilkan konten admin.
 - E2E Fase 7 **47/47**, admin **31/31**, smoke **PASS**; ekspor SVG `/app/reports/export` tetap XML valid (EN & ID).
 
+### Cache aset
+- `src/Core/Asset.php` + `Asset::url()` menambahkan `?v=<mtime>` pada `app.css`, `app.js`, `charts.js`, dan
+  `chart.umd.js` di semua layout (publik, auth, dashboard, admin). Setelah build Tailwind atau perubahan JS,
+  peramban langsung memuat aset terbaru tanpa perlu hard-refresh.
+
