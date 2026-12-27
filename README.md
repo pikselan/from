@@ -176,6 +176,47 @@ from/
 
 ---
 
+## Upgrade Instalasi Lama (Migrasi Bertahap)
+
+`database/database.sql` **bukan** skrip upgrade: seluruh 28 tabel memakai `CREATE TABLE IF NOT EXISTS`, tidak ada
+`ALTER TABLE`, dan tidak ada `INSERT`. Jadi mengimpor ulang berkas itu ke database yang **sudah** berisi tabel akan
+berakhir "sukses" tanpa error, tetapi **tidak menambahkan kolom baru** (mis. `users.trial_used_at` pada Fase 13) —
+tabel yang sudah ada dilewati begitu saja.
+
+**Jalur yang benar untuk instalasi lama:**
+
+1. **Otomatis (disarankan).** Setelah kode baru di-deploy, request pertama menjalankan
+   `src/Core/Migrations.php` (`VERSION` dinaikkan setiap ada perubahan skema) dan menulis penanda
+   `storage/cache/schema-version.txt` (`5:mysql` / `5:sqlite`). Syarat: user database punya hak `ALTER`,
+   dan `storage/cache/` writable oleh proses PHP. Perubahan yang diterapkan tercatat di `storage/logs/db.log`
+   (`Applied incremental migrations`). Bila migrasi gagal, penanda **tidak** ditulis sehingga dicoba lagi pada
+   request berikutnya (muncul peringatan `Incremental migration skipped` di log).
+2. **Manual via phpMyAdmin** (bila hak `ALTER` dibatasi atau ingin kontrol penuh): pilih database aplikasi →
+   tab **SQL** → tempel isi `database/upgrade_fase13.sql` (atau perintahnya langsung):
+   ```sql
+   ALTER TABLE `users`
+       ADD COLUMN `trial_used_at` DATETIME NULL
+       COMMENT 'Set when the account started its one-time paid-plan trial'
+       AFTER `session_epoch`;
+   ```
+   Error **#1060 (Duplicate column name)** berarti kolom sudah ada — aman, tidak ada yang perlu dilakukan.
+3. **Verifikasi** setelah salah satu langkah di atas:
+   ```sql
+   SHOW COLUMNS FROM `users` LIKE 'trial_used_at';
+   ```
+   ```bash
+   php scripts/check_schema.php     # paritas skema + kolom pada database aktif -> harus "BERSIH"
+   cat storage/cache/schema-version.txt   # harus versi terbaru, saat ini 5:mysql / 5:sqlite
+   ```
+
+**Catatan data:** tidak ada tabel baru dan tidak ada backfill. Tenant lama yang sudah berbayar tetap memiliki jatah
+**satu** uji coba gratis (`trial_used_at` masih `NULL`); bila itu tidak diinginkan, jalankan blok `UPDATE` opsional
+yang dikomentari di akhir `database/upgrade_fase13.sql`. Konfigurasi baru (`billing.self_service_upgrade`,
+`billing.trial_enabled`) tidak butuh migrasi karena nilai default berasal dari `SettingsService::SCHEMA` —
+baris `app_settings` hanya dibuat saat operator menyimpannya di `/admin/settings`.
+
+---
+
 ## Menjalankan Mode Lokal / Preview Cepat (SQLite Otomatis)
 
 Jika `DB_DRIVER=sqlite`, skema `database/schema_sqlite.sql` otomatis diinisialisasi pada permintaan pertama. Untuk mengisi data demo lengkap (akun demo, domain contoh, analitik, audit SEO/Security, uptime, billing):

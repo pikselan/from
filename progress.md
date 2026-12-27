@@ -421,8 +421,16 @@ Premium tanpa membayar, kuota bulanan ikut ter-reset setiap kali, dan tenant bah
 6. **Audit baru:** `subscription.upgrade_requires_payment`, `subscription.trial_started`,
    `subscription.self_service_activated`, `subscription.plan_downgraded`.
 
+**Upgrade instalasi lama**
+- `database/database.sql` hanya berisi `CREATE TABLE IF NOT EXISTS` (28 tabel) tanpa `ALTER`/`INSERT`, jadi
+  import ulang ke database yang sudah berisi tabel **tidak** menambah kolom baru.
+- Perubahan skema Fase 13 (`users.trial_used_at`) diterapkan **otomatis** oleh `Migrations::ensure()` pada
+  request pertama (`VERSION 5`), atau manual lewat `database/upgrade_fase13.sql` di phpMyAdmin (error #1060 =
+  kolom sudah ada). Verifikasi: `SHOW COLUMNS FROM users LIKE 'trial_used_at'` & `php scripts/check_schema.php`.
+- Setting `billing.*` tidak butuh migrasi (default dari `SettingsService::SCHEMA`).
+
 **Verifikasi**
-- Suite **444 assertion, 444 lulus**; grup baru **`billing_gate`** (36 assertion) menguji: upgrade tanpa
+- Suite **447 assertion, 447 lulus**; grup baru **`billing_gate`** (36 assertion) menguji: upgrade tanpa
   pembayaran tertahan, tidak ada baris `payment_logs` yang dibuat, referensi invoice pending terlihat,
   aktivasi setelah admin menandai lunas, downgrade instan + audit, trial sekali pakai (termasuk trial →
   paket berbayar lain), pendaftaran paket berbayar menghabiskan trial, saklar self-service/trial, API tidak

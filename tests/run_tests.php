@@ -711,6 +711,13 @@ if ($shouldRun('billing_gate')) {
     $suite->assertContains('gate: signup copy states the trial is one-time', 'once per account', $registerSource);
     $suite->assertContains('gate: signup honours billing.trial_enabled', 'billing.trial_enabled', (string) file_get_contents($rootDir . '/public/index.php'));
 
+    // Instalasi lama: skrip upgrade manual harus sejalan dengan skema & migrasi.
+    $upgradeSql = (string) file_get_contents($rootDir . '/database/upgrade_fase13.sql');
+    $suite->assertContains('gate: manual upgrade script adds the trial column', 'ADD COLUMN `trial_used_at` DATETIME NULL', $upgradeSql);
+    $suite->assertContains('gate: upgrade script documents the duplicate-column case', '1060', $upgradeSql);
+    $suite->assertContains('gate: migration version bumped for the trial column', 'public const VERSION = 5;', (string) file_get_contents($rootDir . '/src/Core/Migrations.php'));
+    $suite->assertContains('gate: README explains re-importing database.sql is not an upgrade', 'bukan** skrip upgrade', (string) file_get_contents($rootDir . '/README.md'));
+
     // Kembalikan jumlah superadmin agar grup 'admin' (guard rail anti lock-out) tetap valid.
     Database::execute('UPDATE users SET is_admin = 0 WHERE id = ?', [$adminActor]);
     $suite->assertSame('gate: admin actor demoted after the payment tests', 0, (int) Database::fetchValue('SELECT is_admin FROM users WHERE id = ?', [$adminActor]));
